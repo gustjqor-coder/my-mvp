@@ -28,6 +28,7 @@ export function PlanForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장값은 화면이 뜬 뒤에만 읽을 수 있어요.
     setPlan(loadPlan());
     setLoaded(true);
+    try { localStorage.setItem("ijjogiyo.planOpenedAt", String(Date.now())); } catch {} // S4: /plan을 연 시각 (걸린 시간 지표)
   }, []);
 
   // 검색어가 바뀌면 잠깐 기다렸다가 서버에 물어봐요.
