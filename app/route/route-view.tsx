@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
+import { OPENED_AT_KEY, ROUTE_KEY, saveDone } from "@/lib/progress-storage";
 import type { Step } from "@/lib/route-order";
 
 export type ParkingOption = { id: number; label: string };
@@ -24,10 +26,8 @@ type SavedRoute = {
   steps: Step[];
   updatedOn: string | null;
   marks: Mark[];
+  arrived?: boolean; // S7: "차에 도착했어요"를 눌렀는지
 };
-
-const ROUTE_KEY = "ijjogiyo.route.v1";
-const OPENED_AT_KEY = "ijjogiyo.planOpenedAt";
 
 function planKeyOf(plan: Plan) {
   return `${plan.mode}:${plan.stores.map((s) => s.id).join(",")}`;
@@ -45,6 +45,7 @@ function loadSavedRoute(plan: Plan): SavedRoute | null {
       steps: saved.steps,
       updatedOn: saved.updatedOn ?? null,
       marks: saved.steps.map((_, i) => (marks[i] === "checked" || marks[i] === "skipped" ? marks[i] : null)),
+      arrived: saved.arrived === true,
     };
   } catch {
     return null;
@@ -63,6 +64,9 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
   const [parkingId, setParkingId] = useState<number | null>(null);
   const [route, setRoute] = useState<RouteState>({ status: "idle" });
   const [marks, setMarks] = useState<Mark[]>([]);
+  const [arrived, setArrived] = useState(false);
+  const [arriving, setArriving] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     const p = loadPlan();
@@ -74,9 +78,32 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       setParkingId(saved.parkingId);
       setRoute({ status: "done", steps: saved.steps, updatedOn: saved.updatedOn });
       setMarks(saved.marks);
+      setArrived(saved.arrived === true);
     }
     setLoaded(true);
   }, []);
+
+  // S7. 마지막 칸에서 "차에 도착했어요": 완주 기록을 남기고 /done으로 가요.
+  async function arrive() {
+    if (route.status !== "done" || parkingId === null || arrived || arriving) return;
+    setArriving(true);
+    const stepCount = route.steps.length - 1; // 내 차 칸은 빼고 세요
+    const skippedCount = marks.filter((m) => m === "skipped").length;
+    try {
+      await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: getDeviceId(), kind: "completed", stepCount, skippedCount }),
+        keepalive: true,
+      });
+    } catch {
+      // 기록이 실패해도 완주 화면은 보여 줘요.
+    }
+    saveRoute({ planKey: planKeyOf(plan), parkingId, steps: route.steps, updatedOn: route.updatedOn, marks, arrived: true });
+    saveDone({ answered: false });
+    setArrived(true);
+    router.push("/done");
+  }
 
   function mark(index: number, value: "checked" | "skipped") {
     if (route.status !== "done" || parkingId === null || marks[index]) return;
@@ -123,6 +150,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       const fresh: Mark[] = body.steps.map(() => null);
       setRoute({ status: "done", steps: body.steps, updatedOn: body.updatedOn });
       setMarks(fresh);
+      setArrived(false);
       saveRoute({ planKey: planKeyOf(plan), parkingId, steps: body.steps, updatedOn: body.updatedOn, marks: fresh });
     } catch (e) {
       setRoute({ status: "error", message: e instanceof Error ? e.message : "순서를 받지 못했어요." });
@@ -162,6 +190,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
             setParkingId(e.target.value ? Number(e.target.value) : null);
             setRoute({ status: "idle" });
             setMarks([]);
+            setArrived(false);
           }}
           className="w-full rounded border px-3 py-2"
         >
@@ -206,9 +235,14 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
                   <span className={`flex-1 ${status === "skipped" ? "line-through" : ""}`}>{describe(s)}</span>
                   <span className="shrink-0 text-xs font-normal text-gray-500">{STATUS_LABEL[status]}</span>
                   {s.type === "car" ? (
-                    // 완주 처리는 S7에서 연결해요.
-                    <button type="button" disabled className="shrink-0 rounded border px-2 py-1 font-normal opacity-40" title="다음 단계(S7)에서 연결돼요">
-                      차에 도착했어요
+                    // 앞의 칸을 모두 "들름"이나 "건너뜀"으로 바꾼 뒤에 누를 수 있어요.
+                    <button
+                      type="button"
+                      onClick={arrive}
+                      disabled={status !== "current" || arrived || arriving}
+                      className="shrink-0 rounded border px-2 py-1 font-normal disabled:opacity-40"
+                    >
+                      {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
                     </button>
                   ) : (
                     m === null && (
