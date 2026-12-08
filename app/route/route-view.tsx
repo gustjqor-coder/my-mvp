@@ -14,20 +14,89 @@ type RouteState =
   | { status: "done"; steps: Step[]; updatedOn: string | null }
   | { status: "error"; message: string };
 
+// S5. 칸마다 진행 상황: 아직(null) / 들름 / 건너뜀
+type Mark = "checked" | "skipped" | null;
+
+// 받은 순서와 진행 상황은 이 휴대폰의 브라우저에만 저장해요 (D12).
+type SavedRoute = {
+  planKey: string;
+  parkingId: number;
+  steps: Step[];
+  updatedOn: string | null;
+  marks: Mark[];
+};
+
 const ROUTE_KEY = "ijjogiyo.route.v1";
 const OPENED_AT_KEY = "ijjogiyo.planOpenedAt";
+
+function planKeyOf(plan: Plan) {
+  return `${plan.mode}:${plan.stores.map((s) => s.id).join(",")}`;
+}
+
+function loadSavedRoute(plan: Plan): SavedRoute | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROUTE_KEY) ?? "null") as Partial<SavedRoute> | null;
+    // 고른 매장이나 이동 수단이 바뀌었으면 예전 순서는 쓰지 않아요.
+    if (!saved || saved.planKey !== planKeyOf(plan) || !Array.isArray(saved.steps)) return null;
+    const marks = Array.isArray(saved.marks) ? saved.marks : [];
+    return {
+      planKey: saved.planKey,
+      parkingId: Number(saved.parkingId),
+      steps: saved.steps,
+      updatedOn: saved.updatedOn ?? null,
+      marks: saved.steps.map((_, i) => (marks[i] === "checked" || marks[i] === "skipped" ? marks[i] : null)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveRoute(route: SavedRoute) {
+  try {
+    localStorage.setItem(ROUTE_KEY, JSON.stringify(route));
+  } catch {}
+}
 
 export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] }) {
   const [plan, setPlan] = useState<Plan>(EMPTY_PLAN);
   const [loaded, setLoaded] = useState(false);
   const [parkingId, setParkingId] = useState<number | null>(null);
   const [route, setRoute] = useState<RouteState>({ status: "idle" });
+  const [marks, setMarks] = useState<Mark[]>([]);
 
   useEffect(() => {
+    const p = loadPlan();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장값은 화면이 뜬 뒤에만 읽을 수 있어요.
-    setPlan(loadPlan());
+    setPlan(p);
+    // 새로고침해도 받은 순서와 진행 상황을 그대로 보여 줘요 (S5).
+    const saved = loadSavedRoute(p);
+    if (saved) {
+      setParkingId(saved.parkingId);
+      setRoute({ status: "done", steps: saved.steps, updatedOn: saved.updatedOn });
+      setMarks(saved.marks);
+    }
     setLoaded(true);
   }, []);
+
+  function mark(index: number, value: "checked" | "skipped") {
+    if (route.status !== "done" || parkingId === null || marks[index]) return;
+    const next = route.steps.map((_, i) => (i === index ? value : (marks[i] ?? null)));
+    setMarks(next);
+    saveRoute({ planKey: planKeyOf(plan), parkingId, steps: route.steps, updatedOn: route.updatedOn, marks: next });
+    // 지표용 익명 기록. 실패해도 화면 진행에는 영향을 주지 않아요.
+    const step = route.steps[index];
+    fetch("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        deviceId: getDeviceId(),
+        kind: value === "checked" ? "stop_checked" : "stop_skipped",
+        stepIndex: index,
+        stepType: step.type,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }
 
   async function requestRoute() {
     if (parkingId === null) return;
@@ -51,10 +120,10 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "순서를 받지 못했어요.");
+      const fresh: Mark[] = body.steps.map(() => null);
       setRoute({ status: "done", steps: body.steps, updatedOn: body.updatedOn });
-      try {
-        localStorage.setItem(ROUTE_KEY, JSON.stringify({ steps: body.steps, createdAt: Date.now() }));
-      } catch {}
+      setMarks(fresh);
+      saveRoute({ planKey: planKeyOf(plan), parkingId, steps: body.steps, updatedOn: body.updatedOn, marks: fresh });
     } catch (e) {
       setRoute({ status: "error", message: e instanceof Error ? e.message : "순서를 받지 못했어요." });
     }
@@ -92,6 +161,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
           onChange={(e) => {
             setParkingId(e.target.value ? Number(e.target.value) : null);
             setRoute({ status: "idle" });
+            setMarks([]);
           }}
           className="w-full rounded border px-3 py-2"
         >
@@ -119,12 +189,42 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       {route.status === "done" && (
         <div>
           <ol className="divide-y rounded border text-sm">
-            {route.steps.map((s, i) => (
-              <li key={i} className="flex gap-2 px-3 py-2" data-step-type={s.type}>
-                <span className="w-5 shrink-0 text-gray-400">{i + 1}</span>
-                <span>{describe(s)}</span>
-              </li>
-            ))}
+            {route.steps.map((s, i) => {
+              const m = marks[i] ?? null;
+              const current = currentIndex(route.steps, marks);
+              const status = m === "checked" ? "visited" : m === "skipped" ? "skipped" : i === current ? "current" : "todo";
+              return (
+                <li
+                  key={i}
+                  className={`flex items-center gap-2 px-3 py-2 ${status === "current" ? "border-l-4 border-l-yellow-400 font-bold" : ""} ${
+                    status === "visited" || status === "skipped" ? "text-gray-400" : ""
+                  }`}
+                  data-step-type={s.type}
+                  data-step-status={status}
+                >
+                  <span className="w-5 shrink-0 text-gray-400">{i + 1}</span>
+                  <span className={`flex-1 ${status === "skipped" ? "line-through" : ""}`}>{describe(s)}</span>
+                  <span className="shrink-0 text-xs font-normal text-gray-500">{STATUS_LABEL[status]}</span>
+                  {s.type === "car" ? (
+                    // 완주 처리는 S7에서 연결해요.
+                    <button type="button" disabled className="shrink-0 rounded border px-2 py-1 font-normal opacity-40" title="다음 단계(S7)에서 연결돼요">
+                      차에 도착했어요
+                    </button>
+                  ) : (
+                    m === null && (
+                      <span className="flex shrink-0 gap-1 font-normal">
+                        <button type="button" onClick={() => mark(i, "checked")} className="rounded border px-2 py-1">
+                          들렀어요
+                        </button>
+                        <button type="button" onClick={() => mark(i, "skipped")} className="rounded border px-2 py-1">
+                          건너뛰기
+                        </button>
+                      </span>
+                    )
+                  )}
+                </li>
+              );
+            })}
           </ol>
           <p className="mt-4 text-xs text-gray-500">
             정보 기준일 {formatDate(route.updatedOn)} · 현장 안내판이 우선이에요
@@ -133,6 +233,14 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       )}
     </div>
   );
+}
+
+const STATUS_LABEL = { todo: "갈 곳", current: "지금", visited: "들름", skipped: "건너뜀" } as const;
+
+// 지금 가야 할 칸: 아직 누르지 않은 첫 칸. 다 눌렀으면 마지막 칸(내 차).
+function currentIndex(steps: Step[], marks: Mark[]): number {
+  const i = steps.findIndex((s, idx) => s.type !== "car" && !marks[idx]);
+  return i === -1 ? steps.length - 1 : i;
 }
 
 function describe(s: Step): string {
