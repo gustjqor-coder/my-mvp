@@ -4,6 +4,7 @@
 // - 층 이동 거리: 탈것까지 걷는 구역 수 + 층 하나당 FLOOR_COST칸 + 내려서 걷는 구역 수
 // - 탈것: 지금 구역에서 가장 가까운 엘리베이터. "에스컬레이터도 괜찮아요"면 에스컬레이터도 후보 (D7)
 // - 매장이 최대 8곳이라 가능한 순서를 모두 비교해 합이 가장 작은 순서를 골라요.
+// - 한 층은 한 번에 돌아요: 어떤 층을 떠났으면 그 층 매장으로 다시 돌아가지 않아요 (2026-12-18 D8 규칙 6).
 
 export const FLOOR_COST = 3; // [가정] 층 하나당 구역 3칸 (D8)
 // 거리가 같은 순서가 여럿이면 층을 덜 옮기는 순서를 골라요 (같은 층 매장끼리 붙도록).
@@ -126,6 +127,8 @@ export function planRoute(input: {
   const order = stores.map((_, i) => i);
   const used = new Array(stores.length).fill(false);
   const current: number[] = [];
+  // 이미 다 돌고 떠난 층 (다시 들어가지 않아요)
+  const leftFloors = new Set<number>();
 
   function search(cost: number) {
     if (cost >= bestCost) return;
@@ -138,15 +141,21 @@ export function planRoute(input: {
       }
       return;
     }
+    const here = current.length === 0 ? null : stores[current[current.length - 1]].zone.floor_level;
     for (const i of order) {
       if (used[i]) continue;
+      const floor = stores[i].zone.floor_level;
+      if (leftFloors.has(floor)) continue; // 한 층은 한 번에 (규칙 6)
       const step =
         current.length === 0 ? firstLeg(stores[i].zone).cost : leg(stores[current[current.length - 1]].zone, stores[i].zone).cost;
+      const leaving = here !== null && here !== floor;
+      if (leaving) leftFloors.add(here);
       used[i] = true;
       current.push(i);
       search(cost + step);
       current.pop();
       used[i] = false;
+      if (leaving) leftFloors.delete(here);
     }
   }
   search(0);

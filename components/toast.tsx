@@ -22,9 +22,10 @@ export function useToast() {
   return { toast, show };
 }
 
-export function Toast({ toast }: { toast: ToastState }) {
+/** bottomClass: 아래 고정 버튼 막대가 있는 화면에서 토스트를 그 위로 올릴 때만 바꿔요 */
+export function Toast({ toast, bottomClass = "bottom-6" }: { toast: ToastState; bottomClass?: string }) {
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-full max-w-md px-6">
+    <div aria-live="polite" className={`pointer-events-none fixed inset-x-0 ${bottomClass} z-50 mx-auto w-full max-w-md px-6`}>
       {toast && (
         <div
           key={toast.id}

@@ -4,19 +4,17 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   ButtonLink,
-  Card,
   Chip,
   EmptyState,
   InfoDate,
   Row,
   ScreenHeader,
   Section,
-  Stat,
   StatusBadge,
   type StepStatus,
 } from "@/components/ui";
 import { Toast, useToast } from "@/components/toast";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
 import { OPENED_AT_KEY, ROUTE_KEY, saveDone } from "@/lib/progress-storage";
@@ -82,6 +80,23 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
   const [arriving, setArriving] = useState(false);
   const router = useRouter();
   const { toast, show } = useToast();
+  const barRef = useRef<HTMLDivElement>(null);
+  const doneCount = marks.filter(Boolean).length;
+
+  // 아래 고정 막대 높이를 재서 토스트를 그 바로 위에 띄워요 (docs/design.md 5장)
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--bar-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [route.status]);
+
+  // 칸을 누르면 목록에서 "지금" 줄을 화면 가운데로 옮겨요
+  useEffect(() => {
+    if (doneCount === 0) return;
+    document.querySelector('[data-step-status="current"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [doneCount]);
 
   useEffect(() => {
     const p = loadPlan();
@@ -242,57 +257,43 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
   const storesLeft = storeIdx.filter((i) => !marks[i]).length;
   const parkingLabel = parkingOptions.find((o) => o.id === parkingId)?.label ?? "";
 
+  const isCar = currentStep.type === "car";
+  const groups = groupByFloor(steps);
+
   return (
     <div className="grid gap-10" data-route-state="done">
       <ScreenHeader title="들를 순서" sub={`${parkingLabel} · ${modeLabel}`} />
 
-      <div className="grid grid-cols-2 gap-4">
-        <Stat caption="지나온 칸" value={passed} unit={`/ ${nonCar}칸`} />
-        <Stat caption="남은 매장" value={storesLeft} unit={`/ ${storeIdx.length}곳`} />
+      {/* 진행 숫자: 카드 한 장에 두 칸 */}
+      <div className="grid grid-cols-2 gap-4 rounded-card bg-surface p-6">
+        <Count caption="지나온 칸" value={passed} unit={`/ ${nonCar}칸`} />
+        <Count caption="남은 매장" value={storesLeft} unit={`/ ${storeIdx.length}곳`} />
       </div>
 
-      <Card>
-        <div className="grid gap-1">
-          <p className="text-[14px] text-sub">
-            {currentStep.type === "car" ? "마지막 칸" : `지금 가야 할 곳 · ${current + 1}번째`}
-          </p>
-          <p className="text-[18px] font-bold">{currentStep.type === "car" ? "내 차" : stepTitle(currentStep)}</p>
-          <p className="text-[16px]">{stepPlace(currentStep)}</p>
-        </div>
-        {currentStep.type === "car" ? (
-          <Button onClick={arrive} disabled={arrived || arriving}>
-            {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
-          </Button>
-        ) : (
-          <>
-            <Button onClick={() => mark(current, "checked")}>들렀어요</Button>
-            <Button kind="secondary" onSurface onClick={() => mark(current, "skipped")}>
-              건너뛰기
-            </Button>
-          </>
-        )}
-      </Card>
-
-      <Section title="전체 순서">
-        <ol className="grid gap-2">
-          {steps.map((s, i) => {
-            const m = marks[i] ?? null;
-            const status: StepStatus = m === "checked" ? "visited" : m === "skipped" ? "skipped" : i === current ? "current" : "todo";
-            return (
-              <Row
-                key={i}
-                index={i + 1}
-                title={s.type === "car" ? "내 차" : stepTitle(s)}
-                sub={stepPlace(s)}
-                highlight={status === "current"}
-                end={<StatusBadge status={status} />}
-                data-step-type={s.type}
-                data-step-status={status}
-              />
-            );
-          })}
-        </ol>
-      </Section>
+      {/* 층별로 묶은 전체 순서 (D8 규칙 6: 한 층은 한 번에) */}
+      {groups.map((g, gi) => (
+        <Section key={gi} title={`${g.floor} · ${gi === 0 ? "출발" : gi === groups.length - 1 ? "도착" : `매장 ${g.items.filter((i) => steps[i].type === "store").length}곳`}`}>
+          <ol className="grid gap-4">
+            {g.items.map((i) => {
+              const s = steps[i];
+              const m = marks[i] ?? null;
+              const status: StepStatus = m === "checked" ? "visited" : m === "skipped" ? "skipped" : i === current ? "current" : "todo";
+              return (
+                <Row
+                  key={i}
+                  index={i + 1}
+                  title={s.type === "car" ? "내 차" : stepTitle(s)}
+                  sub={stepPlace(s)}
+                  highlight={status === "current"}
+                  end={<StatusBadge status={status} />}
+                  data-step-type={s.type}
+                  data-step-status={status}
+                />
+              );
+            })}
+          </ol>
+        </Section>
+      ))}
 
       <InfoDate date={route.updatedOn} />
 
@@ -300,9 +301,56 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
         주차 구역 다시 고르기
       </Button>
 
-      <Toast toast={toast} />
+      {/* 아래 고정 막대: 지금 할 일 + 버튼. 스크롤해도 늘 엄지 아래에 있어요 */}
+      <div ref={barRef} data-action-bar className="sticky bottom-0 -mx-6 grid gap-4 bg-white px-6 pt-4 pb-6">
+        <div>
+          <p className="text-[14px] text-sub">{isCar ? "마지막 칸" : `지금 · ${current + 1}번째 칸`}</p>
+          <p className="text-[18px] font-bold">{isCar ? "내 차" : stepTitle(currentStep)}</p>
+          <p className="text-[14px] text-sub">{stepPlace(currentStep)}</p>
+        </div>
+        {isCar ? (
+          <Button onClick={arrive} disabled={arrived || arriving}>
+            {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
+          </Button>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            <Button kind="secondary" onClick={() => mark(current, "skipped")}>
+              건너뛰기
+            </Button>
+            <Button className="col-span-2" onClick={() => mark(current, "checked")}>
+              들렀어요
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Toast toast={toast} bottomClass="bottom-[calc(var(--bar-h)+8px)]" />
     </div>
   );
+}
+
+/** 숫자 칸: 숫자만 크게(28) + 단위 14 */
+function Count({ caption, value, unit }: { caption: string; value: number; unit: string }) {
+  return (
+    <div>
+      <p className="text-[14px] text-sub">{caption}</p>
+      <p className="mt-1">
+        <span className="text-[28px] font-bold leading-none">{value}</span>
+        <span className="ml-1 text-[14px] text-sub">{unit}</span>
+      </p>
+    </div>
+  );
+}
+
+/** 이어진 같은 층 칸끼리 묶어요. 층 이동 칸은 떠나는 층에 들어가요. */
+function groupByFloor(steps: Step[]) {
+  const groups: { floor: string; items: number[] }[] = [];
+  steps.forEach((s, i) => {
+    const last = groups[groups.length - 1];
+    if (last && last.floor === s.floor) last.items.push(i);
+    else groups.push({ floor: s.floor, items: [i] });
+  });
+  return groups;
 }
 
 // 지금 가야 할 칸: 아직 누르지 않은 첫 칸. 다 눌렀으면 마지막 칸(내 차).
