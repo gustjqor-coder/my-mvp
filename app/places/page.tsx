@@ -1,69 +1,32 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
-import { getSupabase } from "@/lib/supabase";
-import { EmptyState, InfoDate, Row, Screen, ScreenHeader, Section } from "@/components/ui";
+import { Card, EmptyState, InfoDate, Screen, ScreenHeader, Section } from "@/components/ui";
+import { KIND_LABEL, loadMall } from "@/lib/mall";
 
-// S2. 몰 데이터 확인용 목록 (/places)
+// S2. 몰 장소 목록 (/places) — 몰 안내판처럼 "층 → 구역 카드" (2026-12-18 시안 B, /drafts/places-b)
+// 구역마다 카드 한 장: 구역 글자를 크게, 매장 이름, 엘리베이터·에스컬레이터·화장실·주차는 배지로 모아요(D2).
 // 상태: 불러오는 중 / 목록 / 데이터 없음 (+ 불러오기 실패)
-
-type Zone = {
-  id: number;
-  floor: string;
-  floor_level: number;
-  name: string;
-  order_no: number;
-  updated_on: string;
-};
-
-type Place = {
-  id: number;
-  name: string;
-  kind: "store" | "toilet" | "elevator" | "escalator" | "parking";
-  zone_id: number;
-  updated_on: string;
-};
-
-const KIND_LABEL: Record<Place["kind"], string> = {
-  store: "매장",
-  toilet: "화장실",
-  elevator: "엘리베이터",
-  escalator: "에스컬레이터",
-  parking: "주차 구역",
-};
-
 export default function PlacesPage() {
   return (
     <Screen>
-      <ScreenHeader title="몰 장소 목록" sub="층 → 구역 순서로 보여 줘요." />
+      <ScreenHeader title="몰 안내판" sub="층마다 구역별로 무엇이 있는지 봐요." />
       <Suspense fallback={<p data-state="loading" className="text-[14px] text-sub">불러오는 중…</p>}>
-        <PlacesList />
+        <Board />
       </Suspense>
     </Screen>
   );
 }
 
-async function PlacesList() {
-  // 대시보드에서 고친 내용이 새로고침하면 바로 보이도록, 요청마다 새로 읽어요.
-  await connection();
-
-  const supabase = getSupabase();
-  const [zonesRes, placesRes] = await Promise.all([
-    supabase.from("zones").select("id, floor, floor_level, name, order_no, updated_on"),
-    supabase.from("places").select("id, name, kind, zone_id, updated_on"),
-  ]);
-
-  if (zonesRes.error || placesRes.error) {
+async function Board() {
+  // 대시보드에서 고친 내용이 새로고침하면 바로 보이도록, 요청마다 새로 읽어요(loadMall 안의 connection).
+  const mall = await loadMall();
+  if (!mall) {
     return (
       <p data-state="error" className="text-[14px] text-error">
-        불러오지 못했어요: {(zonesRes.error ?? placesRes.error)?.message}
+        불러오지 못했어요. 잠시 뒤 다시 시도하세요.
       </p>
     );
   }
-
-  const zones = (zonesRes.data ?? []) as Zone[];
-  const places = (placesRes.data ?? []) as Place[];
-
-  if (places.length === 0) {
+  if (mall.count === 0) {
     return (
       <div data-state="empty">
         <EmptyState message="아직 넣은 장소가 없어요." />
@@ -71,40 +34,39 @@ async function PlacesList() {
     );
   }
 
-  // 층(위층 먼저) → 구역 순서 → 장소 이름 순으로 정렬해요.
-  const zoneById = new Map(zones.map((z) => [z.id, z]));
-  const sortedZones = [...zones].sort(
-    (a, b) => b.floor_level - a.floor_level || a.order_no - b.order_no,
-  );
-  const floors = [...new Set(sortedZones.map((z) => z.floor))];
-
-  const latest = [...zones.map((z) => z.updated_on), ...places.map((p) => p.updated_on)]
-    .sort()
-    .at(-1);
-
   return (
     <div data-state="list" className="grid gap-10">
-      {floors.map((floor) => (
-        <Section key={floor} title={floor}>
-          <ul className="grid gap-2">
-            {sortedZones
-              .filter((z) => z.floor === floor)
-              .flatMap((z) =>
-                places
-                  .filter((p) => p.zone_id === z.id)
-                  .sort((a, b) => a.name.localeCompare(b.name, "ko"))
-                  .map((p) => (
-                    <Row
-                      key={p.id}
-                      title={p.name}
-                      sub={`${zoneById.get(p.zone_id)?.floor} ${z.name} · ${KIND_LABEL[p.kind]}`}
-                    />
-                  )),
-              )}
-          </ul>
+      {mall.floors.map((f) => (
+        <Section key={f.floor} title={f.floor}>
+          <div className="grid gap-4">
+            {f.zones
+              .filter((z) => z.places.length > 0)
+              .map((z) => {
+                const stores = z.places.filter((p) => p.kind === "store");
+                const extras = z.places.filter((p) => p.kind !== "store");
+                return (
+                  <Card key={z.id}>
+                    <p>
+                      <span className="text-[28px] font-bold leading-none">{z.name.replace("구역", "")}</span>
+                      <span className="ml-1 text-[14px] text-sub">구역 · {f.floor}</span>
+                    </p>
+                    {stores.length > 0 && <p className="text-[16px] font-semibold">{stores.map((s) => s.name).join(" · ")}</p>}
+                    {extras.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {extras.map((p) => (
+                          <span key={p.id} className="rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
+                            {p.kind === "toilet" || p.kind === "parking" ? KIND_LABEL[p.kind] : p.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+          </div>
         </Section>
       ))}
-      <InfoDate date={latest} />
+      <InfoDate date={mall.latest} />
     </div>
   );
 }
