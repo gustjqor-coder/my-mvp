@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, ButtonLink, Chip, Row, Section, SmallButton, Stat } from "@/components/ui";
+import { Button, ButtonLink, Card, Chip, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
 import {
   EMPTY_PLAN,
   MAX_STORES,
@@ -11,6 +11,17 @@ import {
   type PickedStore,
   type Plan,
 } from "@/lib/plan-storage";
+
+const MODE_LABEL: Record<Mode, string> = {
+  escalator_ok: "에스컬레이터도 괜찮아요",
+  elevator_only: "엘리베이터만",
+};
+
+// 이동 수단마다 언제 고르는지 한 줄 설명 (D7)
+const MODE_HELP: Record<Mode, string> = {
+  escalator_ok: "가까운 쪽으로 타요. 에스컬레이터는 한 층씩 옮겨요.",
+  elevator_only: "유모차·휠체어·큰 짐이 있을 때 골라요.",
+};
 
 type SearchState =
   | { status: "loading" }
@@ -22,6 +33,7 @@ export function PlanForm() {
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "loading" });
+  const [stepNo, setStepNo] = useState<1 | 2>(1);
 
   // 처음 열 때 이 휴대폰에 저장된 목록을 불러와요.
   useEffect(() => {
@@ -77,12 +89,64 @@ export function PlanForm() {
 
   const pickState = count === 0 ? "none" : isFull ? "full" : "some";
 
+  // 2단계: 층을 옮길 때 탈 것 고르기 + 확인 → "주차했어요" (2026-12-18 시안 B)
+  if (stepNo === 2 && count > 0) {
+    return (
+      <div className="grid gap-10" data-pick-state={pickState} data-plan-step="2">
+        <ScreenHeader title="층을 옮길 때 무엇을 탈까요?" sub="2 / 2단계" />
+
+        <div className="grid gap-4" role="radiogroup" aria-label="층을 옮길 때">
+          {(["escalator_ok", "elevator_only"] as const).map((m) => (
+            <Chip
+              key={m}
+              role="radio"
+              aria-checked={plan.mode === m}
+              selected={plan.mode === m}
+              onClick={() => setMode(m)}
+              data-mode={m}
+              className="!items-start !justify-start !px-6 !py-4 text-left"
+            >
+              <span className="grid gap-1">
+                <span>{MODE_LABEL[m]}</span>
+                <span className="text-[14px] font-normal">{MODE_HELP[m]}</span>
+              </span>
+            </Chip>
+          ))}
+        </div>
+
+        <Card>
+          <p className="text-[14px] text-sub">고른 매장 {count}곳</p>
+          <p className="text-[16px]">{plan.stores.map((s) => s.name).join(" · ")}</p>
+          <Button kind="secondary" onSurface onClick={() => setStepNo(1)}>
+            매장 다시 고르기
+          </Button>
+        </Card>
+
+        <ButtonLink href="/route">주차했어요</ButtonLink>
+      </div>
+    );
+  }
+
+  // 1단계: 매장 찾아 고르기
   return (
-    <div className="grid gap-10" data-pick-state={pickState}>
+    <div className="grid gap-10" data-pick-state={pickState} data-plan-step="1">
+      <ScreenHeader title="어디를 들르나요?" sub="1 / 2단계 · 매장 이름으로 찾아 골라 주세요. 이 휴대폰에만 저장돼요." />
+
       <Stat caption="고른 매장" value={count} unit={`/ ${MAX_STORES}곳`} />
 
+      {/* 고른 매장은 위에 칩으로: 누르면 빠져요 */}
+      {loaded && count > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="고른 매장">
+          {plan.stores.map((s) => (
+            <Chip key={s.id} selected onClick={() => remove(s.id)} aria-label={`${s.name} 빼기`} data-picked-id={s.id}>
+              {s.name}
+            </Chip>
+          ))}
+        </div>
+      )}
+
       {/* 매장 검색 */}
-      <Section title={<label htmlFor="store-search">매장 검색</label>}>
+      <Section title={<label htmlFor="store-search">매장 찾기</label>}>
         <input
           id="store-search"
           type="search"
@@ -109,7 +173,10 @@ export function PlanForm() {
                     title={s.name}
                     sub={`${s.floor} ${s.zone}`}
                     end={
-                      <SmallButton onClick={() => add(s)} disabled={!loaded || picked || isFull}>
+                      <SmallButton
+                        onClick={() => (picked ? remove(s.id) : add(s))}
+                        disabled={!loaded || (!picked && isFull)}
+                      >
                         {picked ? "✓ 고름" : "고르기"}
                       </SmallButton>
                     }
@@ -121,65 +188,13 @@ export function PlanForm() {
         </div>
       </Section>
 
-      {/* 고른 매장 */}
-      <Section title={`고른 매장 (${count}/${MAX_STORES})`}>
-        {!loaded ? (
-          <p className="text-[14px] text-sub">불러오는 중…</p>
-        ) : count === 0 ? (
-          <p className="text-[14px] text-sub">아직 고른 매장이 없어요.</p>
-        ) : (
-          <ul className="grid gap-2">
-            {plan.stores.map((s, i) => (
-              <Row
-                key={s.id}
-                index={i + 1}
-                title={s.name}
-                sub={`${s.floor} ${s.zone}`}
-                end={<SmallButton onClick={() => remove(s.id)}>빼기</SmallButton>}
-              />
-            ))}
-          </ul>
-        )}
-        {isFull && (
-          <p className="text-[14px] text-sub">최대 {MAX_STORES}곳까지 고를 수 있어요. 더 고르려면 하나를 빼 주세요.</p>
-        )}
-      </Section>
-
-      {/* 이동 수단 */}
-      <Section title="층을 옮길 때">
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="층을 옮길 때">
-          <Chip
-            role="radio"
-            aria-checked={plan.mode === "escalator_ok"}
-            selected={plan.mode === "escalator_ok"}
-            onClick={() => setMode("escalator_ok")}
-            disabled={!loaded}
-            data-mode="escalator_ok"
-          >
-            에스컬레이터도 괜찮아요
-          </Chip>
-          <Chip
-            role="radio"
-            aria-checked={plan.mode === "elevator_only"}
-            selected={plan.mode === "elevator_only"}
-            onClick={() => setMode("elevator_only")}
-            disabled={!loaded}
-            data-mode="elevator_only"
-          >
-            엘리베이터만
-          </Chip>
-        </div>
-      </Section>
-
-      {/* 다음 단계 (S4) */}
       <div className="grid gap-2">
-        {count > 0 ? (
-          <ButtonLink href="/route">주차했어요</ButtonLink>
-        ) : (
-          <>
-            <Button disabled>주차했어요</Button>
-            <p className="text-[14px] text-sub">매장을 한 곳 이상 고르면 누를 수 있어요.</p>
-          </>
+        <Button disabled={count === 0} onClick={() => setStepNo(2)}>
+          다음
+        </Button>
+        {count === 0 && <p className="text-[14px] text-sub">매장을 한 곳 이상 고르면 누를 수 있어요.</p>}
+        {isFull && (
+          <p className="text-[14px] text-sub">최대 {MAX_STORES}곳까지 고를 수 있어요. 위 칩을 눌러 빼면 더 고를 수 있어요.</p>
         )}
       </div>
     </div>
