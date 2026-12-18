@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   ButtonLink,
+  Card,
   EmptyState,
   InfoDate,
   Row,
@@ -26,7 +27,16 @@ type RouteState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "done"; steps: Step[]; updatedOn: string | null }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; fix: ErrorFix };
+
+// 순서 받기 실패를 어떻게 풀지: 매장을 다시 고르기 / 다른 주차 구역 고르기 / 잠시 뒤 다시 누르기
+type ErrorFix = "plan" | "parking" | "retry";
+
+const ERROR_HINT: Record<ErrorFix, string> = {
+  plan: "고른 매장 중 몰 정보에서 빠진 곳이 있어요. 매장을 다시 골라 주세요.",
+  parking: "이 주차 구역으로는 순서를 짤 수 없어요. 다른 주차 구역을 골라 보거나 현장 안내판을 봐 주세요.",
+  retry: "잠시 뒤 \"순서 받기\"를 다시 눌러 주세요.",
+};
 
 // S5. 칸마다 진행 상황: 아직(null) / 들름 / 건너뜀
 type Mark = "checked" | "skipped" | null;
@@ -176,17 +186,25 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
           elapsedMs,
         }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "순서를 받지 못했어요.");
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message: string = body.error ?? "순서를 받지 못했어요.";
+        // 400·422: 다시 눌러도 같아요. 매장 문제면 /plan으로, 그 밖에는 다른 주차 구역으로 안내해요.
+        const fix: ErrorFix = res.status >= 500 ? "retry" : message.includes("매장") ? "plan" : "parking";
+        setRoute({ status: "error", message, fix });
+        show("error", message);
+        return;
+      }
       const fresh: Mark[] = body.steps.map(() => null);
       setRoute({ status: "done", steps: body.steps, updatedOn: body.updatedOn });
       setMarks(fresh);
       setArrived(false);
       saveRoute({ planKey: planKeyOf(plan), parkingId, steps: body.steps, updatedOn: body.updatedOn, marks: fresh });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "순서를 받지 못했어요.";
-      setRoute({ status: "error", message });
-      show("error", `${message} 잠시 뒤 다시 눌러 주세요`);
+    } catch {
+      // 인터넷이 끊기는 등 서버에 닿지 못했을 때
+      const message = "순서를 받지 못했어요.";
+      setRoute({ status: "error", message, fix: "retry" });
+      show("error", message);
     }
   }
 
@@ -268,7 +286,22 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
         </div>
 
         <div className="grid gap-2">
-          <Button onClick={requestRoute} disabled={parkingId === null || route.status === "loading"}>
+          {/* 오류 상태: 카드 한 장에 한 문장 + 다음 행동 하나 (docs/design.md 6장). 토스트가 사라져도 남아요. */}
+          {route.status === "error" && (
+            <Card data-route-error={route.fix}>
+              <p className="text-[16px] font-semibold">{route.message}</p>
+              <p className="text-[14px] text-sub">{ERROR_HINT[route.fix]}</p>
+              {route.fix === "plan" && (
+                <ButtonLink href="/plan" kind="secondary" onSurface>
+                  매장 다시 고르기
+                </ButtonLink>
+              )}
+            </Card>
+          )}
+          <Button
+            onClick={requestRoute}
+            disabled={parkingId === null || route.status === "loading" || (route.status === "error" && route.fix === "plan")}
+          >
             {route.status === "loading" ? "계산 중…" : "순서 받기"}
           </Button>
           {parkingId === null && <p className="text-[14px] text-sub">주차 구역을 먼저 골라 주세요.</p>}

@@ -28,8 +28,8 @@ export function Section({ title, children }: { title?: ReactNode; children: Reac
 }
 
 /** 카드: 회색 면, 선 없음, 모서리 16, 안쪽 24 */
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`grid gap-4 rounded-card bg-surface p-6 ${className}`}>{children}</div>;
+export function Card({ className = "", ...props }: ComponentProps<"div">) {
+  return <div className={`grid gap-4 rounded-card bg-surface p-6 ${className}`} {...props} />;
 }
 
 type ButtonKind = "primary" | "secondary";
