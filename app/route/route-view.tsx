@@ -1,10 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Button,
   ButtonLink,
-  Chip,
   EmptyState,
   InfoDate,
   Row,
@@ -20,7 +20,7 @@ import { getDeviceId } from "@/lib/device";
 import { OPENED_AT_KEY, ROUTE_KEY, saveDone } from "@/lib/progress-storage";
 import type { Step } from "@/lib/route-order";
 
-export type ParkingOption = { id: number; label: string };
+export type ParkingOption = { id: number; label: string; floor: string; zone: string };
 
 type RouteState =
   | { status: "idle" }
@@ -214,27 +214,58 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
     const state = route.status === "loading" ? "loading" : route.status === "error" ? "error" : parkingId === null ? "no-parking" : "ready";
     return (
       <div className="grid gap-10" data-route-state={state}>
-        <ScreenHeader title="들를 순서 받기" sub={`고른 매장 ${plan.stores.length}곳 · ${modeLabel}`} />
+        <ScreenHeader title="어디에 주차했나요?" sub="기둥이나 바닥에 적힌 구역 글자와 같은 칸을 눌러 주세요." />
 
-        <Section title="차를 세운 구역">
-          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="차를 세운 구역">
-            {parkingOptions.map((o) => (
-              <Chip
-                key={o.id}
-                role="radio"
-                aria-checked={parkingId === o.id}
-                selected={parkingId === o.id}
-                onClick={() => {
-                  setParkingId(o.id);
-                  setRoute({ status: "idle" });
-                }}
-                data-parking-id={o.id}
-              >
-                {o.label}
-              </Chip>
-            ))}
-          </div>
-        </Section>
+        {/* 층마다 주차 구역을 큰 타일로 (2026-12-18 시안 A, /drafts/start-a) */}
+        {[...new Set(parkingOptions.map((o) => o.floor))].map((floor) => (
+          <Section key={floor} title={`${floor}층 주차장`}>
+            <div className="grid grid-cols-2 gap-4" role="radiogroup" aria-label={`${floor}층 주차 구역`}>
+              {parkingOptions
+                .filter((o) => o.floor === floor)
+                .map((o) => {
+                  const on = parkingId === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={o.label}
+                      onClick={() => {
+                        setParkingId(o.id);
+                        setRoute({ status: "idle" });
+                      }}
+                      data-parking-id={o.id}
+                      className={`grid gap-1 rounded-card p-6 text-left ${on ? "bg-primary" : "bg-surface"}`}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[28px] font-bold leading-none">{o.zone.replace("구역", "")}</span>
+                        {on && (
+                          <span className="rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
+                            <span aria-hidden>✓ </span>여기
+                          </span>
+                        )}
+                      </span>
+                      <span className={`text-[14px] ${on ? "text-ink" : "text-sub"}`}>
+                        {o.floor} {o.zone}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </Section>
+        ))}
+
+        {/* 무엇으로 순서를 짜는지 한 줄로 확인 + 바꾸기 */}
+        <div className="flex items-center justify-between gap-4 rounded-card bg-surface px-6 py-4">
+          <span className="min-w-0">
+            <span className="block text-[16px] font-semibold">고른 매장 {plan.stores.length}곳</span>
+            <span className="block text-[14px] text-sub">{modeLabel}</span>
+          </span>
+          <Link href="/plan" className="shrink-0 rounded-badge bg-white px-3 py-2 text-[14px] font-semibold">
+            바꾸기
+          </Link>
+        </div>
 
         <div className="grid gap-2">
           <Button onClick={requestRoute} disabled={parkingId === null || route.status === "loading"}>

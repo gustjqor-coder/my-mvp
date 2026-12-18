@@ -35,11 +35,13 @@ async function ParkingLoader() {
       return {
         id: p.id as number,
         label: z ? `${z.floor} ${z.name} · ${p.name}` : (p.name as string),
+        floor: z ? (z.floor as string) : "",
+        zone: z ? (z.name as string) : (p.name as string),
         sort: z ? [-(z.floor_level as number), z.order_no as number] : [0, 0],
       };
     })
     .sort((a, b) => a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1])
-    .map(({ id, label }) => ({ id, label }));
+    .map(({ id, label, floor, zone }) => ({ id, label, floor, zone }));
 
   return <RouteView parkingOptions={options} />;
 }
