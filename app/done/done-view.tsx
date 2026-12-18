@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getDeviceId } from "@/lib/device";
-import { Button, Card, Chip, Section } from "@/components/ui";
+import { Button, Card } from "@/components/ui";
 import { Toast, useToast } from "@/components/toast";
 import { clearProgress, loadDone, saveDone } from "@/lib/progress-storage";
 
@@ -23,6 +23,7 @@ export function DoneView() {
     askedStaff: null,
   });
   const [sending, setSending] = useState(false);
+  const [qIndex, setQIndex] = useState(0); // 0, 1 = 질문 하나씩 / 2 = 확인 (2026-12-18 시안 B)
   const { toast, show } = useToast();
 
   // 새로고침해도 "답함" 상태를 그대로 보여 줘요.
@@ -62,6 +63,12 @@ export function DoneView() {
     router.push("/plan");
   }
 
+  function answer(value: boolean) {
+    const q = QUESTIONS[qIndex];
+    setAnswers((a) => ({ ...a, [q.key]: value }));
+    setQIndex((i) => i + 1);
+  }
+
   if (!loaded) return <p className="text-[14px] text-sub">불러오는 중…</p>;
 
   const ready = answers.foundCarQuickly !== null && answers.askedStaff !== null;
@@ -73,34 +80,53 @@ export function DoneView() {
           <p className="text-[18px] font-bold">고마워요!</p>
           <p className="text-[16px]">답이 잘 전달됐어요. 다음 쇼핑 때도 이쪽이요와 함께해요.</p>
         </Card>
-      ) : (
-        <>
-          {QUESTIONS.map((q) => (
-            <Section key={q.key} title={<span className="text-[16px] font-semibold text-ink">{q.label}</span>}>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={q.label}>
-                {[
-                  { value: true, label: "예" },
-                  { value: false, label: "아니오" },
-                ].map((o) => (
-                  <Chip
-                    key={o.label}
-                    role="radio"
-                    aria-checked={answers[q.key] === o.value}
-                    selected={answers[q.key] === o.value}
-                    onClick={() => setAnswers((a) => ({ ...a, [q.key]: o.value }))}
-                  >
-                    {o.label}
-                  </Chip>
-                ))}
-              </div>
-            </Section>
-          ))}
+      ) : qIndex < QUESTIONS.length ? (
+        // 질문 하나만 크게: 답을 누르면 바로 다음 질문으로
+        <Card>
+          <p className="text-[14px] text-sub" data-question-index={qIndex}>
+            질문 {qIndex + 1} / {QUESTIONS.length}
+          </p>
+          <p className="text-[18px] font-bold">{QUESTIONS[qIndex].label}</p>
           <div className="grid gap-2">
-            <Button onClick={submit} disabled={!ready || sending}>
-              {sending ? "보내는 중…" : "답 보내기"}
-            </Button>
-            {!ready && <p className="text-[14px] text-sub">두 질문에 모두 답하면 누를 수 있어요.</p>}
+            {[
+              { value: true, label: "예" },
+              { value: false, label: "아니오" },
+            ].map((o) => (
+              <Button key={o.label} kind="secondary" onSurface onClick={() => answer(o.value)}>
+                {o.label}
+              </Button>
+            ))}
           </div>
+          {qIndex > 0 && (
+            <button type="button" onClick={() => setQIndex((i) => i - 1)} className="justify-self-start text-[14px] font-semibold text-sub">
+              ← 앞 질문으로
+            </button>
+          )}
+        </Card>
+      ) : (
+        // 확인: 두 답을 다시 보여 주고 보내기
+        <>
+          <Card>
+            <p className="text-[14px] text-sub">이렇게 답했어요</p>
+            <ul className="grid gap-2">
+              {QUESTIONS.map((q, i) => (
+                <li key={q.key} className="flex items-center justify-between gap-4">
+                  <span className="text-[16px]">{q.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQIndex(i)}
+                    aria-label={`${q.label} 다시 답하기`}
+                    className="shrink-0 rounded-badge bg-white px-3 py-1 text-[14px] font-semibold"
+                  >
+                    {answers[q.key] ? "예" : "아니오"} · 바꾸기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Button onClick={submit} disabled={!ready || sending}>
+            {sending ? "보내는 중…" : "답 보내기"}
+          </Button>
         </>
       )}
 
