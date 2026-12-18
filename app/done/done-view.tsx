@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getDeviceId } from "@/lib/device";
+import { Button, Card, Chip, Section } from "@/components/ui";
+import { Toast, useToast } from "@/components/toast";
 import { clearProgress, loadDone, saveDone } from "@/lib/progress-storage";
 
 type Answer = boolean | null;
@@ -21,7 +23,7 @@ export function DoneView() {
     askedStaff: null,
   });
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState(false);
+  const { toast, show } = useToast();
 
   // 새로고침해도 "답함" 상태를 그대로 보여 줘요.
   useEffect(() => {
@@ -33,7 +35,6 @@ export function DoneView() {
   async function submit() {
     if (answers.foundCarQuickly === null || answers.askedStaff === null || sending) return;
     setSending(true);
-    setError(false);
     try {
       const res = await fetch("/api/events", {
         method: "POST",
@@ -48,8 +49,9 @@ export function DoneView() {
       if (!res.ok) throw new Error();
       saveDone({ answered: true });
       setAnswered(true);
+      show("success", "답이 잘 전달됐어요");
     } catch {
-      setError(true);
+      show("error", "답을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요");
     } finally {
       setSending(false);
     }
@@ -60,54 +62,55 @@ export function DoneView() {
     router.push("/plan");
   }
 
-  if (!loaded) return <p className="text-sm text-gray-500">불러오는 중…</p>;
+  if (!loaded) return <p className="text-[14px] text-sub">불러오는 중…</p>;
 
   const ready = answers.foundCarQuickly !== null && answers.askedStaff !== null;
 
   return (
-    <div className="space-y-6" data-done-state={answered ? "answered" : "before"}>
+    <div className="grid gap-10" data-done-state={answered ? "answered" : "before"}>
       {answered ? (
-        <p className="rounded border px-3 py-4 text-center">고마워요! 답이 잘 전달됐어요.</p>
+        <Card>
+          <p className="text-[18px] font-bold">고마워요!</p>
+          <p className="text-[16px]">답이 잘 전달됐어요. 다음 쇼핑 때도 이쪽이요와 함께해요.</p>
+        </Card>
       ) : (
-        <section className="space-y-4">
+        <>
           {QUESTIONS.map((q) => (
-            <fieldset key={q.key}>
-              <legend className="mb-1 text-sm font-semibold">{q.label}</legend>
-              <div className="flex gap-2">
+            <Section key={q.key} title={<span className="text-[16px] font-semibold text-ink">{q.label}</span>}>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={q.label}>
                 {[
                   { value: true, label: "예" },
                   { value: false, label: "아니오" },
                 ].map((o) => (
-                  <label key={o.label} className="inline-flex items-center gap-1 rounded border px-3 py-2 text-sm">
-                    <input
-                      type="radio"
-                      name={q.key}
-                      checked={answers[q.key] === o.value}
-                      onChange={() => setAnswers((a) => ({ ...a, [q.key]: o.value }))}
-                    />
+                  <Chip
+                    key={o.label}
+                    role="radio"
+                    aria-checked={answers[q.key] === o.value}
+                    selected={answers[q.key] === o.value}
+                    onClick={() => setAnswers((a) => ({ ...a, [q.key]: o.value }))}
+                  >
                     {o.label}
-                  </label>
+                  </Chip>
                 ))}
               </div>
-            </fieldset>
+            </Section>
           ))}
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!ready || sending}
-            className="block w-full rounded bg-black px-4 py-3 text-white disabled:opacity-40"
-          >
-            {sending ? "보내는 중…" : "답 보내기"}
-          </button>
-          {error && <p className="text-sm text-red-600">답을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.</p>}
-        </section>
+          <div className="grid gap-2">
+            <Button onClick={submit} disabled={!ready || sending}>
+              {sending ? "보내는 중…" : "답 보내기"}
+            </Button>
+            {!ready && <p className="text-[14px] text-sub">두 질문에 모두 답하면 누를 수 있어요.</p>}
+          </div>
+        </>
       )}
 
       {/* "다음에도 쓰려면 로그인하세요" 링크는 S1(로그인)을 만든 뒤에 보여 줘요. */}
 
-      <button type="button" onClick={startOver} className="block w-full rounded border px-4 py-3">
+      <Button kind="secondary" onClick={startOver}>
         새 동선 짜기
-      </button>
+      </Button>
+
+      <Toast toast={toast} />
     </div>
   );
 }

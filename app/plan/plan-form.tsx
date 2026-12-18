@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Button, ButtonLink, Chip, Row, Section, SmallButton, Stat } from "@/components/ui";
 import {
   EMPTY_PLAN,
   MAX_STORES,
@@ -78,134 +78,110 @@ export function PlanForm() {
   const pickState = count === 0 ? "none" : isFull ? "full" : "some";
 
   return (
-    <div className="space-y-6" data-pick-state={pickState}>
+    <div className="grid gap-10" data-pick-state={pickState}>
+      <Stat caption="고른 매장" value={count} unit={`/ ${MAX_STORES}곳`} />
+
       {/* 매장 검색 */}
-      <section>
-        <label className="mb-1 block text-sm font-semibold" htmlFor="store-search">
-          매장 검색
-        </label>
+      <Section title={<label htmlFor="store-search">매장 검색</label>}>
         <input
           id="store-search"
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="매장 이름 일부를 입력하세요"
-          className="w-full rounded border px-3 py-2"
+          className="h-[52px] w-full rounded-button bg-surface px-4 text-[16px] placeholder:text-sub focus:outline-2 focus:outline-ink"
         />
-        <div className="mt-2" data-search-state={search.status === "done" && search.stores.length === 0 ? "empty" : search.status}>
-          {search.status === "loading" && <p className="text-sm text-gray-500">찾는 중…</p>}
+        <div data-search-state={search.status === "done" && search.stores.length === 0 ? "empty" : search.status}>
+          {search.status === "loading" && <p className="text-[14px] text-sub">찾는 중…</p>}
           {search.status === "error" && (
-            <p className="text-sm text-red-600">매장을 불러오지 못했어요. 잠시 뒤 다시 시도하세요.</p>
+            <p className="text-[14px] text-error">매장을 불러오지 못했어요. 잠시 뒤 다시 시도하세요.</p>
           )}
           {search.status === "done" && search.stores.length === 0 && (
-            <p className="text-sm text-gray-500">검색 결과가 없어요.</p>
+            <p className="text-[14px] text-sub">검색 결과가 없어요.</p>
           )}
           {search.status === "done" && search.stores.length > 0 && (
-            <ul className="divide-y rounded border text-sm">
+            <ul className="grid gap-2">
               {search.stores.map((s) => {
                 const picked = pickedIds.has(s.id);
                 return (
-                  <li key={s.id} className="flex items-center justify-between px-3 py-2">
-                    <span>
-                      {s.name}
-                      <span className="ml-1 text-gray-500">
-                        {s.floor} {s.zone}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => add(s)}
-                      disabled={!loaded || picked || isFull}
-                      className="rounded border px-2 py-1 disabled:opacity-40"
-                    >
-                      {picked ? "고름" : "고르기"}
-                    </button>
-                  </li>
+                  <Row
+                    key={s.id}
+                    title={s.name}
+                    sub={`${s.floor} ${s.zone}`}
+                    end={
+                      <SmallButton onClick={() => add(s)} disabled={!loaded || picked || isFull}>
+                        {picked ? "✓ 고름" : "고르기"}
+                      </SmallButton>
+                    }
+                  />
                 );
               })}
             </ul>
           )}
         </div>
-      </section>
+      </Section>
 
       {/* 고른 매장 */}
-      <section>
-        <h2 className="mb-1 text-sm font-semibold">
-          고른 매장 ({count}/{MAX_STORES})
-        </h2>
+      <Section title={`고른 매장 (${count}/${MAX_STORES})`}>
         {!loaded ? (
-          <p className="text-sm text-gray-500">불러오는 중…</p>
+          <p className="text-[14px] text-sub">불러오는 중…</p>
         ) : count === 0 ? (
-          <p className="text-sm text-gray-500">아직 고른 매장이 없어요.</p>
+          <p className="text-[14px] text-sub">아직 고른 매장이 없어요.</p>
         ) : (
-          <ul className="divide-y rounded border text-sm">
-            {plan.stores.map((s) => (
-              <li key={s.id} className="flex items-center justify-between px-3 py-2">
-                <span>
-                  {s.name}
-                  <span className="ml-1 text-gray-500">
-                    {s.floor} {s.zone}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => remove(s.id)}
-                  className="rounded border px-2 py-1"
-                >
-                  빼기
-                </button>
-              </li>
+          <ul className="grid gap-2">
+            {plan.stores.map((s, i) => (
+              <Row
+                key={s.id}
+                index={i + 1}
+                title={s.name}
+                sub={`${s.floor} ${s.zone}`}
+                end={<SmallButton onClick={() => remove(s.id)}>빼기</SmallButton>}
+              />
             ))}
           </ul>
         )}
         {isFull && (
-          <p className="mt-1 text-sm text-orange-600">
-            최대 {MAX_STORES}곳까지 고를 수 있어요. 더 고르려면 하나를 빼 주세요.
-          </p>
+          <p className="text-[14px] text-sub">최대 {MAX_STORES}곳까지 고를 수 있어요. 더 고르려면 하나를 빼 주세요.</p>
         )}
-      </section>
+      </Section>
 
       {/* 이동 수단 */}
-      <fieldset>
-        <legend className="mb-1 text-sm font-semibold">층을 옮길 때</legend>
-        <label className="mr-4 inline-flex items-center gap-1 text-sm">
-          <input
-            type="radio"
-            name="mode"
-            value="escalator_ok"
-            checked={plan.mode === "escalator_ok"}
-            onChange={() => setMode("escalator_ok")}
+      <Section title="층을 옮길 때">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="층을 옮길 때">
+          <Chip
+            role="radio"
+            aria-checked={plan.mode === "escalator_ok"}
+            selected={plan.mode === "escalator_ok"}
+            onClick={() => setMode("escalator_ok")}
             disabled={!loaded}
-          />
-          에스컬레이터도 괜찮아요
-        </label>
-        <label className="inline-flex items-center gap-1 text-sm">
-          <input
-            type="radio"
-            name="mode"
-            value="elevator_only"
-            checked={plan.mode === "elevator_only"}
-            onChange={() => setMode("elevator_only")}
+            data-mode="escalator_ok"
+          >
+            에스컬레이터도 괜찮아요
+          </Chip>
+          <Chip
+            role="radio"
+            aria-checked={plan.mode === "elevator_only"}
+            selected={plan.mode === "elevator_only"}
+            onClick={() => setMode("elevator_only")}
             disabled={!loaded}
-          />
-          엘리베이터만
-        </label>
-      </fieldset>
+            data-mode="elevator_only"
+          >
+            엘리베이터만
+          </Chip>
+        </div>
+      </Section>
 
       {/* 다음 단계 (S4) */}
-      {count > 0 ? (
-        <Link href="/route" className="block rounded bg-black px-4 py-3 text-center text-white">
-          주차했어요
-        </Link>
-      ) : (
-        <button
-          type="button"
-          disabled
-          className="block w-full rounded bg-black px-4 py-3 text-white opacity-40"
-        >
-          주차했어요
-        </button>
-      )}
+      <div className="grid gap-2">
+        {count > 0 ? (
+          <ButtonLink href="/route">주차했어요</ButtonLink>
+        ) : (
+          <>
+            <Button disabled>주차했어요</Button>
+            <p className="text-[14px] text-sub">매장을 한 곳 이상 고르면 누를 수 있어요.</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

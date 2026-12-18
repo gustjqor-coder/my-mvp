@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { Screen, ScreenHeader } from "@/components/ui";
 import { RouteView, type ParkingOption } from "./route-view";
 
 // S4. 들를 순서 받기 (/route)
@@ -8,13 +9,11 @@ import { RouteView, type ParkingOption } from "./route-view";
 
 export default function RoutePage() {
   return (
-    <main className="mx-auto w-full max-w-md p-4">
-      <h1 className="text-xl font-bold">들를 순서 받기</h1>
-      <p className="mb-4 text-sm text-gray-500">차를 세운 구역을 고르면 엘리베이터부터 차까지 순서를 알려 줘요.</p>
-      <Suspense fallback={<p data-route-state="loading-parking">주차 구역을 불러오는 중…</p>}>
+    <Screen>
+      <Suspense fallback={<ScreenHeader title="들를 순서" sub="주차 구역을 불러오는 중…" />}>
         <ParkingLoader />
       </Suspense>
-    </main>
+    </Screen>
   );
 }
 
@@ -26,7 +25,7 @@ async function ParkingLoader() {
     supabase.from("places").select("id, name, zone_id").eq("kind", "parking"),
   ]);
   if (zonesRes.error || placesRes.error) {
-    return <p className="text-red-600">주차 구역을 불러오지 못했어요. 잠시 뒤 다시 시도하세요.</p>;
+    return <p className="text-[14px] text-error">주차 구역을 불러오지 못했어요. 잠시 뒤 다시 시도하세요.</p>;
   }
 
   const zoneById = new Map((zonesRes.data ?? []).map((z) => [z.id as number, z]));

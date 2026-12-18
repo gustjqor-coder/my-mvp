@@ -1,7 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  Button,
+  ButtonLink,
+  Card,
+  Chip,
+  EmptyState,
+  InfoDate,
+  Row,
+  ScreenHeader,
+  Section,
+  Stat,
+  StatusBadge,
+  type StepStatus,
+} from "@/components/ui";
+import { Toast, useToast } from "@/components/toast";
 import { useEffect, useState } from "react";
 import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
@@ -67,6 +81,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
   const [arrived, setArrived] = useState(false);
   const [arriving, setArriving] = useState(false);
   const router = useRouter();
+  const { toast, show } = useToast();
 
   useEffect(() => {
     const p = loadPlan();
@@ -110,6 +125,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
     const next = route.steps.map((_, i) => (i === index ? value : (marks[i] ?? null)));
     setMarks(next);
     saveRoute({ planKey: planKeyOf(plan), parkingId, steps: route.steps, updatedOn: route.updatedOn, marks: next });
+    show("success", `${index + 1}번째 칸을 ${value === "checked" ? "들렀어요" : "건너뛰었어요"}`);
     // 지표용 익명 기록. 실패해도 화면 진행에는 영향을 주지 않아요.
     const step = route.steps[index];
     fetch("/api/events", {
@@ -153,123 +169,141 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       setArrived(false);
       saveRoute({ planKey: planKeyOf(plan), parkingId, steps: body.steps, updatedOn: body.updatedOn, marks: fresh });
     } catch (e) {
-      setRoute({ status: "error", message: e instanceof Error ? e.message : "순서를 받지 못했어요." });
+      const message = e instanceof Error ? e.message : "순서를 받지 못했어요.";
+      setRoute({ status: "error", message });
+      show("error", `${message} 잠시 뒤 다시 눌러 주세요`);
     }
   }
 
-  if (!loaded) return <p className="text-sm text-gray-500">불러오는 중…</p>;
+  function resetParking() {
+    setRoute({ status: "idle" });
+    setMarks([]);
+    setArrived(false);
+  }
+
+  const modeLabel = plan.mode === "elevator_only" ? "엘리베이터만" : "에스컬레이터도 괜찮아요";
+
+  if (!loaded) return <ScreenHeader title="들를 순서" sub="불러오는 중…" />;
 
   if (plan.stores.length === 0) {
     return (
-      <div data-route-state="no-stores" className="space-y-2">
-        <p>아직 고른 매장이 없어요.</p>
-        <Link href="/plan" className="inline-block rounded border px-3 py-2">
-          매장 고르러 가기
-        </Link>
+      <div data-route-state="no-stores" className="grid gap-10">
+        <ScreenHeader title="들를 순서" />
+        <EmptyState message="아직 고른 매장이 없어요." action={<ButtonLink href="/plan" kind="secondary" onSurface>매장 고르러 가기</ButtonLink>} />
       </div>
     );
   }
 
-  const state =
-    route.status === "loading" ? "loading" : route.status === "done" ? "done" : route.status === "error" ? "error" : parkingId === null ? "no-parking" : "ready";
+  // 순서를 받기 전: 주차 구역 고르기 → "순서 받기"
+  if (route.status !== "done") {
+    const state = route.status === "loading" ? "loading" : route.status === "error" ? "error" : parkingId === null ? "no-parking" : "ready";
+    return (
+      <div className="grid gap-10" data-route-state={state}>
+        <ScreenHeader title="들를 순서 받기" sub={`고른 매장 ${plan.stores.length}곳 · ${modeLabel}`} />
+
+        <Section title="차를 세운 구역">
+          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="차를 세운 구역">
+            {parkingOptions.map((o) => (
+              <Chip
+                key={o.id}
+                role="radio"
+                aria-checked={parkingId === o.id}
+                selected={parkingId === o.id}
+                onClick={() => {
+                  setParkingId(o.id);
+                  setRoute({ status: "idle" });
+                }}
+                data-parking-id={o.id}
+              >
+                {o.label}
+              </Chip>
+            ))}
+          </div>
+        </Section>
+
+        <div className="grid gap-2">
+          <Button onClick={requestRoute} disabled={parkingId === null || route.status === "loading"}>
+            {route.status === "loading" ? "계산 중…" : "순서 받기"}
+          </Button>
+          {parkingId === null && <p className="text-[14px] text-sub">주차 구역을 먼저 골라 주세요.</p>}
+        </div>
+        <Toast toast={toast} />
+      </div>
+    );
+  }
+
+  // 순서가 나온 뒤: 진행 현황 (docs/design.md 6장)
+  const steps = route.steps;
+  const current = currentIndex(steps, marks);
+  const currentStep = steps[current];
+  const nonCar = steps.filter((s) => s.type !== "car").length;
+  const passed = steps.filter((s, i) => s.type !== "car" && marks[i]).length;
+  const storeIdx = steps.map((s, i) => (s.type === "store" ? i : -1)).filter((i) => i >= 0);
+  const storesLeft = storeIdx.filter((i) => !marks[i]).length;
+  const parkingLabel = parkingOptions.find((o) => o.id === parkingId)?.label ?? "";
 
   return (
-    <div className="space-y-4" data-route-state={state}>
-      <p className="text-sm text-gray-600">
-        고른 매장 {plan.stores.length}곳 · {plan.mode === "elevator_only" ? "엘리베이터만" : "에스컬레이터도 괜찮아요"}
-      </p>
+    <div className="grid gap-10" data-route-state="done">
+      <ScreenHeader title="들를 순서" sub={`${parkingLabel} · ${modeLabel}`} />
 
-      <div>
-        <label htmlFor="parking" className="mb-1 block text-sm font-semibold">
-          차를 세운 구역
-        </label>
-        <select
-          id="parking"
-          value={parkingId ?? ""}
-          onChange={(e) => {
-            setParkingId(e.target.value ? Number(e.target.value) : null);
-            setRoute({ status: "idle" });
-            setMarks([]);
-            setArrived(false);
-          }}
-          className="w-full rounded border px-3 py-2"
-        >
-          <option value="">주차 구역을 고르세요</option>
-          {parkingOptions.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {parkingId === null && <p className="mt-1 text-sm text-gray-500">주차 구역을 먼저 골라 주세요.</p>}
+      <div className="grid grid-cols-2 gap-4">
+        <Stat caption="지나온 칸" value={passed} unit={`/ ${nonCar}칸`} />
+        <Stat caption="남은 매장" value={storesLeft} unit={`/ ${storeIdx.length}곳`} />
       </div>
 
-      <button
-        type="button"
-        onClick={requestRoute}
-        disabled={parkingId === null || route.status === "loading"}
-        className="block w-full rounded bg-black px-4 py-3 text-white disabled:opacity-40"
-      >
-        {route.status === "loading" ? "계산 중…" : "순서 받기"}
-      </button>
-
-      {route.status === "error" && <p className="text-sm text-red-600">{route.message}</p>}
-
-      {route.status === "done" && (
-        <div>
-          <ol className="divide-y rounded border text-sm">
-            {route.steps.map((s, i) => {
-              const m = marks[i] ?? null;
-              const current = currentIndex(route.steps, marks);
-              const status = m === "checked" ? "visited" : m === "skipped" ? "skipped" : i === current ? "current" : "todo";
-              return (
-                <li
-                  key={i}
-                  className={`flex items-center gap-2 px-3 py-2 ${status === "current" ? "border-l-4 border-l-yellow-400 font-bold" : ""} ${
-                    status === "visited" || status === "skipped" ? "text-gray-400" : ""
-                  }`}
-                  data-step-type={s.type}
-                  data-step-status={status}
-                >
-                  <span className="w-5 shrink-0 text-gray-400">{i + 1}</span>
-                  <span className={`flex-1 ${status === "skipped" ? "line-through" : ""}`}>{describe(s)}</span>
-                  <span className="shrink-0 text-xs font-normal text-gray-500">{STATUS_LABEL[status]}</span>
-                  {s.type === "car" ? (
-                    // 앞의 칸을 모두 "들름"이나 "건너뜀"으로 바꾼 뒤에 누를 수 있어요.
-                    <button
-                      type="button"
-                      onClick={arrive}
-                      disabled={status !== "current" || arrived || arriving}
-                      className="shrink-0 rounded border px-2 py-1 font-normal disabled:opacity-40"
-                    >
-                      {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
-                    </button>
-                  ) : (
-                    m === null && (
-                      <span className="flex shrink-0 gap-1 font-normal">
-                        <button type="button" onClick={() => mark(i, "checked")} className="rounded border px-2 py-1">
-                          들렀어요
-                        </button>
-                        <button type="button" onClick={() => mark(i, "skipped")} className="rounded border px-2 py-1">
-                          건너뛰기
-                        </button>
-                      </span>
-                    )
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <p className="mt-4 text-xs text-gray-500">
-            정보 기준일 {formatDate(route.updatedOn)} · 현장 안내판이 우선이에요
+      <Card>
+        <div className="grid gap-1">
+          <p className="text-[14px] text-sub">
+            {currentStep.type === "car" ? "마지막 칸" : `지금 가야 할 곳 · ${current + 1}번째`}
           </p>
+          <p className="text-[18px] font-bold">{currentStep.type === "car" ? "내 차" : stepTitle(currentStep)}</p>
+          <p className="text-[16px]">{stepPlace(currentStep)}</p>
         </div>
-      )}
+        {currentStep.type === "car" ? (
+          <Button onClick={arrive} disabled={arrived || arriving}>
+            {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
+          </Button>
+        ) : (
+          <>
+            <Button onClick={() => mark(current, "checked")}>들렀어요</Button>
+            <Button kind="secondary" onSurface onClick={() => mark(current, "skipped")}>
+              건너뛰기
+            </Button>
+          </>
+        )}
+      </Card>
+
+      <Section title="전체 순서">
+        <ol className="grid gap-2">
+          {steps.map((s, i) => {
+            const m = marks[i] ?? null;
+            const status: StepStatus = m === "checked" ? "visited" : m === "skipped" ? "skipped" : i === current ? "current" : "todo";
+            return (
+              <Row
+                key={i}
+                index={i + 1}
+                title={s.type === "car" ? "내 차" : stepTitle(s)}
+                sub={stepPlace(s)}
+                highlight={status === "current"}
+                end={<StatusBadge status={status} />}
+                data-step-type={s.type}
+                data-step-status={status}
+              />
+            );
+          })}
+        </ol>
+      </Section>
+
+      <InfoDate date={route.updatedOn} />
+
+      <Button kind="secondary" onClick={resetParking}>
+        주차 구역 다시 고르기
+      </Button>
+
+      <Toast toast={toast} />
     </div>
   );
 }
-
-const STATUS_LABEL = { todo: "갈 곳", current: "지금", visited: "들름", skipped: "건너뜀" } as const;
 
 // 지금 가야 할 칸: 아직 누르지 않은 첫 칸. 다 눌렀으면 마지막 칸(내 차).
 function currentIndex(steps: Step[], marks: Mark[]): number {
@@ -277,15 +311,11 @@ function currentIndex(steps: Step[], marks: Mark[]): number {
   return i === -1 ? steps.length - 1 : i;
 }
 
-function describe(s: Step): string {
-  if (s.type === "store") return `${s.name} (${s.floor} ${s.zone})`;
-  if (s.type === "car") return `${s.name}로 돌아가기 (${s.floor} ${s.zone})`;
-  const ride = s.toFloor ? ` 타고 ${s.toFloor}로` : "";
-  return `${s.name} (${s.floor} ${s.zone})${ride}`;
+function stepTitle(s: Step): string {
+  if (s.type === "elevator" || s.type === "escalator") return s.toFloor ? `${s.name} 타고 ${s.toFloor}로` : s.name;
+  return s.name;
 }
 
-function formatDate(isoDate?: string | null) {
-  if (!isoDate) return "-";
-  const [, m, d] = isoDate.split("-");
-  return `${Number(m)}월 ${Number(d)}일`;
+function stepPlace(s: Step): string {
+  return `${s.floor} ${s.zone}`;
 }

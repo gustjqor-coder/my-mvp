@@ -1,3 +1,4 @@
+import { Screen, ScreenHeader } from "@/components/ui";
 import { DoneView } from "./done-view";
 
 // S7. 완주 화면 (/done)
@@ -5,10 +6,9 @@ import { DoneView } from "./done-view";
 
 export default function DonePage() {
   return (
-    <main className="mx-auto w-full max-w-md p-4">
-      <h1 className="text-xl font-bold">수고했어요!</h1>
-      <p className="mb-4 text-sm text-gray-500">차까지 잘 돌아왔어요. 짧은 질문 2개에 답해 주세요.</p>
+    <Screen>
+      <ScreenHeader title="수고했어요!" sub="차까지 잘 돌아왔어요. 짧은 질문 2개에 답해 주세요." />
       <DoneView />
-    </main>
+    </Screen>
   );
 }

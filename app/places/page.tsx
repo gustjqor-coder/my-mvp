@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { EmptyState, InfoDate, Row, Screen, ScreenHeader, Section } from "@/components/ui";
 
 // S2. 몰 데이터 확인용 목록 (/places)
 // 상태: 불러오는 중 / 목록 / 데이터 없음 (+ 불러오기 실패)
@@ -32,13 +33,12 @@ const KIND_LABEL: Record<Place["kind"], string> = {
 
 export default function PlacesPage() {
   return (
-    <main className="mx-auto w-full max-w-md p-4">
-      <h1 className="text-xl font-bold">몰 장소 목록</h1>
-      <p className="mb-4 text-sm text-gray-500">층 → 구역 순서로 보여 줘요.</p>
-      <Suspense fallback={<p data-state="loading">불러오는 중…</p>}>
+    <Screen>
+      <ScreenHeader title="몰 장소 목록" sub="층 → 구역 순서로 보여 줘요." />
+      <Suspense fallback={<p data-state="loading" className="text-[14px] text-sub">불러오는 중…</p>}>
         <PlacesList />
       </Suspense>
-    </main>
+    </Screen>
   );
 }
 
@@ -54,7 +54,7 @@ async function PlacesList() {
 
   if (zonesRes.error || placesRes.error) {
     return (
-      <p data-state="error" className="text-red-600">
+      <p data-state="error" className="text-[14px] text-error">
         불러오지 못했어요: {(zonesRes.error ?? placesRes.error)?.message}
       </p>
     );
@@ -64,7 +64,11 @@ async function PlacesList() {
   const places = (placesRes.data ?? []) as Place[];
 
   if (places.length === 0) {
-    return <p data-state="empty">아직 넣은 장소가 없어요.</p>;
+    return (
+      <div data-state="empty">
+        <EmptyState message="아직 넣은 장소가 없어요." />
+      </div>
+    );
   }
 
   // 층(위층 먼저) → 구역 순서 → 장소 이름 순으로 정렬해요.
@@ -79,11 +83,10 @@ async function PlacesList() {
     .at(-1);
 
   return (
-    <div data-state="list">
+    <div data-state="list" className="grid gap-10">
       {floors.map((floor) => (
-        <section key={floor} className="mb-4">
-          <h2 className="mb-1 border-b font-semibold">{floor}</h2>
-          <ul className="space-y-1 text-sm">
+        <Section key={floor} title={floor}>
+          <ul className="grid gap-2">
             {sortedZones
               .filter((z) => z.floor === floor)
               .flatMap((z) =>
@@ -91,23 +94,17 @@ async function PlacesList() {
                   .filter((p) => p.zone_id === z.id)
                   .sort((a, b) => a.name.localeCompare(b.name, "ko"))
                   .map((p) => (
-                    <li key={p.id}>
-                      {zoneById.get(p.zone_id)?.floor} {z.name} · {p.name} · {KIND_LABEL[p.kind]}
-                    </li>
+                    <Row
+                      key={p.id}
+                      title={p.name}
+                      sub={`${zoneById.get(p.zone_id)?.floor} ${z.name} · ${KIND_LABEL[p.kind]}`}
+                    />
                   )),
               )}
           </ul>
-        </section>
+        </Section>
       ))}
-      <p className="mt-6 text-xs text-gray-500">
-        정보 기준일 {formatDate(latest)} · 현장 안내판이 우선이에요
-      </p>
+      <InfoDate date={latest} />
     </div>
   );
-}
-
-function formatDate(isoDate?: string) {
-  if (!isoDate) return "-";
-  const [, m, d] = isoDate.split("-");
-  return `${Number(m)}월 ${Number(d)}일`;
 }

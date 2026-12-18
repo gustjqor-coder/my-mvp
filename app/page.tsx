@@ -1,9 +1,14 @@
+import { ButtonLink, Card, Screen, ScreenHeader } from "@/components/ui";
+
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <h1 className="text-center text-3xl font-semibold tracking-tight">
-        나만의 MVP, 여기서 시작해요
-      </h1>
-    </main>
+    <Screen>
+      <ScreenHeader title="이쪽이요" sub="쇼핑몰 동선 짜기" />
+      <Card>
+        <p className="text-[18px] font-bold">들를 매장만 고르세요</p>
+        <p className="text-[16px]">주차한 구역의 엘리베이터부터 내 차까지, 들를 순서를 알려 드려요.</p>
+      </Card>
+      <ButtonLink href="/plan">동선 짜기 시작</ButtonLink>
+    </Screen>
   );
 }
