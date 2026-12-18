@@ -1,13 +1,12 @@
-import { Screen, ScreenHeader } from "@/components/ui";
+import { Screen } from "@/components/ui";
 import { DoneView } from "./done-view";
 
 // S7. 완주 화면 (/done)
-// 상태: 답하기 전 / 답함
+// 상태: 답하기 전 / 답함 / 아직 도착 전("차에 도착했어요"를 누르지 않고 주소로 바로 들어옴)
 
 export default function DonePage() {
   return (
     <Screen>
-      <ScreenHeader title="수고했어요!" sub="차까지 잘 돌아왔어요. 짧은 질문 2개에 답해 주세요." />
       <DoneView />
     </Screen>
   );

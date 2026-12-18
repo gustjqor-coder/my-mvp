@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, ButtonLink, Card, Chip, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
+import { Button, ButtonLink, Card, Chip, LoadError, Loading, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
 import {
   EMPTY_PLAN,
   MAX_STORES,
@@ -34,6 +34,7 @@ export function PlanForm() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "loading" });
   const [stepNo, setStepNo] = useState<1 | 2>(1);
+  const [retryNo, setRetryNo] = useState(0); // "다시 시도"를 누르면 같은 검색을 다시 해요
 
   // 처음 열 때 이 휴대폰에 저장된 목록을 불러와요.
   useEffect(() => {
@@ -63,7 +64,7 @@ export function PlanForm() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, retryNo]);
 
   function update(next: Plan) {
     setPlan(next);
@@ -90,6 +91,16 @@ export function PlanForm() {
   const pickState = count === 0 ? "none" : isFull ? "full" : "some";
 
   // 2단계: 층을 옮길 때 탈 것 고르기 + 확인 → "주차했어요" (2026-12-18 시안 B)
+  // 저장된 목록을 읽기 전에는 "0곳"이 잠깐 보이지 않도록 로딩 한 줄만 보여 줘요.
+  if (!loaded) {
+    return (
+      <div className="grid gap-10">
+        <ScreenHeader title="어디를 들르나요?" />
+        <Loading />
+      </div>
+    );
+  }
+
   if (stepNo === 2 && count > 0) {
     return (
       <div className="grid gap-10" data-pick-state={pickState} data-plan-step="2">
@@ -158,7 +169,14 @@ export function PlanForm() {
         <div data-search-state={search.status === "done" && search.stores.length === 0 ? "empty" : search.status}>
           {search.status === "loading" && <p className="text-[14px] text-sub">찾는 중…</p>}
           {search.status === "error" && (
-            <p className="text-[14px] text-error">매장을 불러오지 못했어요. 잠시 뒤 다시 시도하세요.</p>
+            <LoadError
+              message="매장을 불러오지 못했어요."
+              action={
+                <Button kind="secondary" onSurface onClick={() => setRetryNo((n) => n + 1)}>
+                  다시 시도
+                </Button>
+              }
+            />
           )}
           {search.status === "done" && search.stores.length === 0 && (
             <p className="text-[14px] text-sub">검색 결과가 없어요.</p>

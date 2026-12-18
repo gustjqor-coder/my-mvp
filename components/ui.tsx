@@ -37,7 +37,7 @@ type ButtonKind = "primary" | "secondary";
 /** primary: 주색(화면당 1개) · secondary: 옅은 바탕. 카드 안에 놓이면 onSurface로 흰 바탕 */
 function buttonClass(kind: ButtonKind, onSurface?: boolean) {
   const bg = kind === "primary" ? "bg-primary" : onSurface ? "bg-white" : "bg-surface";
-  return `flex h-[52px] w-full items-center justify-center rounded-button px-4 text-[16px] font-semibold text-ink ${bg} disabled:opacity-40`;
+  return `flex h-[52px] w-full items-center justify-center whitespace-nowrap rounded-button px-4 text-[16px] font-semibold text-ink ${bg} disabled:opacity-40`;
 }
 
 export function Button({
@@ -155,6 +155,25 @@ export function SmallButton({ className = "", ...props }: ComponentProps<"button
 export function EmptyState({ message, action }: { message: ReactNode; action?: ReactNode }) {
   return (
     <Card>
+      <p className="text-[16px]">{message}</p>
+      {action}
+    </Card>
+  );
+}
+
+/** 로딩 상태: 내용 자리에 "불러오는 중…" 한 줄 (docs/design.md 6장) */
+export function Loading({ text = "불러오는 중…" }: { text?: string }) {
+  return (
+    <p data-state="loading" role="status" className="text-[14px] text-sub">
+      {text}
+    </p>
+  );
+}
+
+/** 불러오기 실패: 카드 한 장에 한 문장 + 다음 행동 하나 */
+export function LoadError({ message, action }: { message: ReactNode; action: ReactNode }) {
+  return (
+    <Card data-state="error">
       <p className="text-[16px]">{message}</p>
       {action}
     </Card>

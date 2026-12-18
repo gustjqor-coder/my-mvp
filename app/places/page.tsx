@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { Card, EmptyState, InfoDate, Screen, ScreenHeader, Section } from "@/components/ui";
+import { Card, EmptyState, InfoDate, LoadError, Loading, Screen, ScreenHeader, Section } from "@/components/ui";
+import { RetryButton } from "@/components/retry";
 import { KIND_LABEL, loadMall } from "@/lib/mall";
 
 // S2. 몰 장소 목록 (/places) — 몰 안내판처럼 "층 → 구역 카드" (2026-12-18 시안 B, /drafts/places-b)
@@ -9,7 +10,7 @@ export default function PlacesPage() {
   return (
     <Screen>
       <ScreenHeader title="몰 안내판" sub="층마다 구역별로 무엇이 있는지 봐요." />
-      <Suspense fallback={<p data-state="loading" className="text-[14px] text-sub">불러오는 중…</p>}>
+      <Suspense fallback={<Loading />}>
         <Board />
       </Suspense>
     </Screen>
@@ -20,11 +21,7 @@ async function Board() {
   // 대시보드에서 고친 내용이 새로고침하면 바로 보이도록, 요청마다 새로 읽어요(loadMall 안의 connection).
   const mall = await loadMall();
   if (!mall) {
-    return (
-      <p data-state="error" className="text-[14px] text-error">
-        불러오지 못했어요. 잠시 뒤 다시 시도하세요.
-      </p>
-    );
+    return <LoadError message="몰 정보를 불러오지 못했어요." action={<RetryButton />} />;
   }
   if (mall.count === 0) {
     return (

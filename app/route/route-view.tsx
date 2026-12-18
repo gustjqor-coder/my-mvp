@@ -8,6 +8,7 @@ import {
   Card,
   EmptyState,
   InfoDate,
+  Loading,
   Row,
   ScreenHeader,
   Section,
@@ -216,7 +217,13 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
 
   const modeLabel = plan.mode === "elevator_only" ? "엘리베이터만" : "에스컬레이터도 괜찮아요";
 
-  if (!loaded) return <ScreenHeader title="들를 순서" sub="불러오는 중…" />;
+  if (!loaded)
+    return (
+      <>
+        <ScreenHeader title="들를 순서" />
+        <Loading />
+      </>
+    );
 
   if (plan.stores.length === 0) {
     return (
@@ -256,10 +263,11 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
                       data-parking-id={o.id}
                       className={`grid gap-1 rounded-card p-6 text-left ${on ? "bg-primary" : "bg-surface"}`}
                     >
-                      <span className="flex items-center justify-between gap-2">
+                      {/* 좁은 휴대폰(320px)에서는 배지가 글자째 깨지지 않고 아랫줄로 내려가요 */}
+                      <span className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[28px] font-bold leading-none">{o.zone.replace("구역", "")}</span>
                         {on && (
-                          <span className="rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
+                          <span className="whitespace-nowrap rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
                             <span aria-hidden>✓ </span>여기
                           </span>
                         )}

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getDeviceId } from "@/lib/device";
-import { Button, Card } from "@/components/ui";
+import { Button, ButtonLink, Card, Loading, ScreenHeader } from "@/components/ui";
 import { Toast, useToast } from "@/components/toast";
 import { clearProgress, loadDone, saveDone } from "@/lib/progress-storage";
 
@@ -18,6 +18,7 @@ export function DoneView() {
   const router = useRouter();
   const [loaded, setLoaded] = useState(false);
   const [answered, setAnswered] = useState(false);
+  const [arrived, setArrived] = useState(false); // "차에 도착했어요"를 누르면 완주 기록(done.v1)이 생겨요
   const [answers, setAnswers] = useState<{ foundCarQuickly: Answer; askedStaff: Answer }>({
     foundCarQuickly: null,
     askedStaff: null,
@@ -28,8 +29,10 @@ export function DoneView() {
 
   // 새로고침해도 "답함" 상태를 그대로 보여 줘요.
   useEffect(() => {
+    const done = loadDone();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장값은 화면이 뜬 뒤에만 읽을 수 있어요.
-    setAnswered(loadDone()?.answered === true);
+    setArrived(done !== null);
+    setAnswered(done?.answered === true);
     setLoaded(true);
   }, []);
 
@@ -69,11 +72,35 @@ export function DoneView() {
     setQIndex((i) => i + 1);
   }
 
-  if (!loaded) return <p className="text-[14px] text-sub">불러오는 중…</p>;
+  const header = <ScreenHeader title="수고했어요!" sub="차까지 잘 돌아왔어요. 짧은 질문 2개에 답해 주세요." />;
+
+  if (!loaded)
+    return (
+      <>
+        {header}
+        <Loading />
+      </>
+    );
+
+  // 차에 도착하기 전에 주소로 바로 들어오면 질문 대신 동선으로 돌려보내요 (완주 없이 답이 쌓이지 않게).
+  if (!arrived)
+    return (
+      <>
+        <ScreenHeader title="아직 차에 도착하기 전이에요" sub="동선 마지막 칸에서 ‘차에 도착했어요’를 누르면 이 화면이 열려요." />
+        <Card data-done-state="not-arrived">
+          <p className="text-[16px]">들를 순서로 돌아가 이어서 돌아 주세요.</p>
+          <ButtonLink href="/route" kind="secondary" onSurface>
+            들를 순서 보기
+          </ButtonLink>
+        </Card>
+      </>
+    );
 
   const ready = answers.foundCarQuickly !== null && answers.askedStaff !== null;
 
   return (
+    <>
+    {header}
     <div className="grid gap-10" data-done-state={answered ? "answered" : "before"}>
       {answered ? (
         <Card>
@@ -138,5 +165,6 @@ export function DoneView() {
 
       <Toast toast={toast} />
     </div>
+    </>
   );
 }
