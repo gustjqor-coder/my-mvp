@@ -36,6 +36,7 @@ export function PlanForm() {
   const [search, setSearch] = useState<SearchState>({ status: "loading" });
   const [stepNo, setStepNo] = useState<1 | 2>(1);
   const [retryNo, setRetryNo] = useState(0); // "다시 시도"를 누르면 같은 검색을 다시 해요
+  const [floorTab, setFloorTab] = useState<string | null>(null); // 층 탭 (검색어가 없을 때만 써요)
 
   // 처음 열 때 이 휴대폰에 저장된 목록을 불러와요.
   useEffect(() => {
@@ -90,6 +91,13 @@ export function PlanForm() {
   }
 
   const pickState = count === 0 ? "none" : isFull ? "full" : "some";
+
+  // 층 탭: 결과에 나온 층을 위층부터 (1F → B1 → B2)
+  const searching = query.trim() !== "";
+  const allStores = search.status === "done" ? search.stores : [];
+  const floors = [...new Set(allStores.map((s) => s.floor))].sort((a, b) => floorRank(a) - floorRank(b));
+  const activeFloor = floorTab && floors.includes(floorTab) ? floorTab : floors[0];
+  const shown = searching ? allStores : allStores.filter((s) => s.floor === activeFloor);
 
   // 2단계: 층을 옮길 때 탈 것 고르기 + 확인 → "주차했어요" (2026-12-18 시안 B)
   // 저장된 목록을 읽기 전에는 "0곳"이 잠깐 보이지 않도록 로딩 한 줄만 보여 줘요.
@@ -183,34 +191,58 @@ export function PlanForm() {
             <p className="text-[14px] text-sub">검색 결과가 없어요.</p>
           )}
           {search.status === "done" && search.stores.length > 0 && (
-            <ul className="grid gap-2">
-              {search.stores.map((s) => {
-                const picked = pickedIds.has(s.id);
-                return (
-                  <Row
-                    key={s.id}
-                    lead={<StoreLogo name={s.name} />}
-                    title={s.name}
-                    sub={`${s.floor} ${s.zone}`}
-                    end={
-                      <SmallButton
-                        onClick={() => (picked ? remove(s.id) : add(s))}
-                        disabled={!loaded || (!picked && isFull)}
-                      >
-                        {picked ? "✓ 고름" : "고르기"}
-                      </SmallButton>
-                    }
-                  />
-                );
-              })}
-            </ul>
+            <div className="grid gap-4">
+              {/* 검색어가 없으면 층 탭으로 나눠 보여요. 검색하면 모든 층에서 찾아요. */}
+              {searching ? (
+                <p className="text-[14px] text-sub">모든 층에서 {search.stores.length}곳을 찾았어요.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="층">
+                  {floors.map((f) => (
+                    <Chip
+                      key={f}
+                      role="radio"
+                      aria-checked={f === activeFloor}
+                      selected={f === activeFloor}
+                      onClick={() => setFloorTab(f)}
+                      data-floor-tab={f}
+                      className="!min-h-[44px] !py-2"
+                    >
+                      {f}
+                      <span className="text-[14px] font-normal text-sub">{search.stores.filter((s) => s.floor === f).length}</span>
+                    </Chip>
+                  ))}
+                </div>
+              )}
+              <ul className="grid gap-2">
+                {shown.map((s) => {
+                  const picked = pickedIds.has(s.id);
+                  return (
+                    <Row
+                      key={s.id}
+                      lead={<StoreLogo name={s.name} />}
+                      title={s.name}
+                      sub={`${s.floor} ${s.zone}`}
+                      end={
+                        <SmallButton
+                          onClick={() => (picked ? remove(s.id) : add(s))}
+                          disabled={!loaded || (!picked && isFull)}
+                        >
+                          {picked ? "✓ 고름" : "고르기"}
+                        </SmallButton>
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </div>
       </Section>
 
-      <div className="grid gap-2">
+      {/* 아래 고정 막대: 목록이 길어도 "다음"이 늘 보여요 */}
+      <div data-action-bar className="sticky bottom-0 -mx-6 grid gap-2 bg-canvas px-6 pt-4 pb-6">
         <Button disabled={count === 0} onClick={() => setStepNo(2)}>
-          다음
+          {count > 0 ? `다음 · ${count}곳 골랐어요` : "다음"}
         </Button>
         {count === 0 && <p className="text-[14px] text-sub">매장을 한 곳 이상 고르면 누를 수 있어요.</p>}
         {isFull && (
@@ -219,4 +251,10 @@ export function PlanForm() {
       </div>
     </div>
   );
+}
+
+/** 층 이름을 위에서 아래 순서로: 2F < 1F < B1 < B2 */
+function floorRank(floor: string) {
+  const n = Number(floor.replace(/\D/g, "")) || 0;
+  return floor.startsWith("B") ? n : -n;
 }
