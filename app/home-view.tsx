@@ -26,7 +26,7 @@ export function HomeView() {
     <>
       <ScreenHeader
         eyebrow={<AppTitle />}
-        title={"매장을 골라 주시면\n동선을 정해드릴게요"}
+        title={"매장을 고르면\n동선을 정해드릴게요"}
         sub="길 헤매면서 시간을 낭비하지 마세요."
       />
 

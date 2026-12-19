@@ -95,10 +95,10 @@ function buttonClass(kind: ButtonKind, onSurface?: boolean) {
   return `flex h-[56px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-button px-6 text-[16px] ${look} disabled:opacity-40`;
 }
 
-/** 주색 링크 버튼 오른쪽의 → 원 (다음 화면으로 간다는 표시) */
+/** 주색 링크 버튼 오른쪽의 검정 화살표 (다음 화면으로 간다는 표시, 동그라미 없이) */
 function Arrow() {
   return (
-    <span className="-mr-4 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-white" aria-hidden>
+    <span className="ml-auto shrink-0 text-[20px] font-bold text-ink" aria-hidden>
       →
     </span>
   );
