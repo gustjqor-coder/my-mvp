@@ -285,3 +285,13 @@ export function formatDate(isoDate?: string | null) {
   const [, m, d] = isoDate.split("-");
   return `${Number(m)}월 ${Number(d)}일`;
 }
+
+/** 지금 몰 정보에 없어서 계획에서 뺀 매장을 한 줄로 알려 줘요 */
+export function DroppedNote({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <p className="rounded-card border border-line px-4 py-3 text-[14px] text-sub" data-dropped-note>
+      지금 몰 정보에 없는 매장 {names.length}곳({names.join(" · ")})을 목록에서 뺐어요.
+    </p>
+  );
+}

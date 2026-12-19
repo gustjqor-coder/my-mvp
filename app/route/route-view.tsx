@@ -7,6 +7,7 @@ import {
   BandStat,
   ButtonLink,
   Card,
+  DroppedNote,
   FloorTitle,
   EmptyState,
   InfoDate,
@@ -21,7 +22,7 @@ import { Toast, useToast } from "@/components/toast";
 import { StoreLogo } from "@/components/store-logo";
 import { DirectionDial, FloorPlan, bearing, type PlanPoint } from "@/components/floor-plan";
 import { useEffect, useRef, useState } from "react";
-import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
+import { EMPTY_PLAN, loadPlan, reconcilePlan, savePlan, type PickedStore, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
 import { OPENED_AT_KEY, ROUTE_KEY, saveDone } from "@/lib/progress-storage";
 import type { Step } from "@/lib/route-order";
@@ -88,12 +89,16 @@ function saveRoute(route: SavedRoute) {
 export function RouteView({
   parkingOptions,
   floorPoints = {},
+  stores = [],
 }: {
   parkingOptions: ParkingOption[];
+  /** 지금 몰의 매장 전체. 저장된 계획을 이 번호에 맞춰요. */
+  stores?: PickedStore[];
   /** 층 → 위치(x, y)가 있는 장소들. 다음 갈 곳 지도에 써요. */
   floorPoints?: Record<string, PlanPoint[]>;
 }) {
   const [plan, setPlan] = useState<Plan>(EMPTY_PLAN);
+  const [dropped, setDropped] = useState<string[]>([]); // 지금 몰에 없어서 뺀 매장 이름
   const [loaded, setLoaded] = useState(false);
   const [parkingId, setParkingId] = useState<number | null>(null);
   const [route, setRoute] = useState<RouteState>({ status: "idle" });
@@ -121,9 +126,13 @@ export function RouteView({
   }, [doneCount]);
 
   useEffect(() => {
-    const p = loadPlan();
+    // 몰 데이터가 바뀌었으면 고른 매장을 이름으로 다시 찾아 맞춰요. 없어진 매장만 빼요.
+    const fixed = reconcilePlan(loadPlan(), stores);
+    const p = fixed.plan;
+    if (fixed.changed) savePlan(p);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장값은 화면이 뜬 뒤에만 읽을 수 있어요.
     setPlan(p);
+    setDropped(fixed.dropped);
     // 새로고침해도 받은 순서와 진행 상황을 그대로 보여 줘요 (S5).
     // 몰 데이터가 바뀌어 그 주차 구역이 없어졌으면, 예전 순서는 쓰지 않고 다시 받게 해요.
     const saved = loadSavedRoute(p);
@@ -243,6 +252,7 @@ export function RouteView({
     return (
       <div data-route-state="no-stores" className="grid gap-10">
         <ScreenHeader title="들를 순서" />
+        <DroppedNote names={dropped} />
         <EmptyState message="아직 고른 매장이 없어요." action={<ButtonLink href="/plan" kind="secondary" onSurface>매장 고르러 가기</ButtonLink>} />
       </div>
     );
@@ -263,6 +273,7 @@ export function RouteView({
     return (
       <div className="grid gap-10" data-route-state={state}>
         <ScreenHeader title="어디에 주차했나요?" sub="기둥이나 바닥에 적힌 구역 글자와 같은 칸을 눌러 주세요." />
+        <DroppedNote names={dropped} />
 
         {/* 주차 구역 데이터가 하나도 없을 때 (몰 정보를 아직 안 넣었거나 잘못 넣음) */}
         {parkingOptions.length === 0 && (

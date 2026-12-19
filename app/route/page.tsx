@@ -5,6 +5,7 @@ import { LoadError, Loading, Screen, ScreenHeader } from "@/components/ui";
 import { RetryButton } from "@/components/retry";
 import { RouteView, type ParkingOption } from "./route-view";
 import type { PlanPoint } from "@/components/floor-plan";
+import type { PickedStore } from "@/lib/plan-storage";
 
 // S4. 들를 순서 받기 (/route)
 // 상태: 주차 구역 안 고름 / 계산 중 / 순서 나옴 / 고른 매장 없음
@@ -72,5 +73,13 @@ async function ParkingLoader() {
     });
   }
 
-  return <RouteView parkingOptions={options} floorPoints={floorPoints} />;
+  // 저장된 계획을 지금 매장 번호에 맞추는 데 써요 (몰 데이터를 다시 넣으면 번호가 바뀌어요)
+  const stores: PickedStore[] = allPlaces.flatMap((p) => {
+    const z = zoneById.get(p.zone_id as number);
+    return p.kind === "store" && z
+      ? [{ id: p.id as number, name: p.name as string, floor: z.floor as string, zone: z.name as string }]
+      : [];
+  });
+
+  return <RouteView parkingOptions={options} floorPoints={floorPoints} stores={stores} />;
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, ButtonLink, Card, Chip, LoadError, Loading, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
+import { Button, ButtonLink, Card, Chip, DroppedNote, LoadError, Loading, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
 import { StoreLogo } from "@/components/store-logo";
 import {
   EMPTY_PLAN,
   MAX_STORES,
   loadPlan,
+  reconcilePlan,
   savePlan,
   type Mode,
   type PickedStore,
@@ -36,6 +37,8 @@ export function PlanForm() {
   const [search, setSearch] = useState<SearchState>({ status: "loading" });
   const [stepNo, setStepNo] = useState<1 | 2>(1);
   const [retryNo, setRetryNo] = useState(0); // "다시 시도"를 누르면 같은 검색을 다시 해요
+  const [dropped, setDropped] = useState<string[]>([]); // 지금 몰에 없어서 뺀 매장 이름
+  const [checked, setChecked] = useState(false); // 저장된 계획을 지금 매장 목록에 한 번 맞췄는지
   const [floorTab, setFloorTab] = useState<string | null>(null); // 층 탭 (검색어가 없을 때만 써요)
 
   // 처음 열 때 이 휴대폰에 저장된 목록을 불러와요.
@@ -67,6 +70,16 @@ export function PlanForm() {
       controller.abort();
     };
   }, [query, retryNo]);
+
+  // 전체 매장을 처음 받으면, 저장된 계획을 지금 매장 번호에 맞춰요 (몰 데이터를 다시 넣으면 번호가 바뀌어요).
+  useEffect(() => {
+    if (checked || !loaded || query.trim() !== "" || search.status !== "done") return;
+    const fixed = reconcilePlan(plan, search.stores);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 서버 목록을 받은 뒤 한 번만 맞춰요.
+    setChecked(true);
+    setDropped(fixed.dropped);
+    if (fixed.changed) update(fixed.plan);
+  }, [checked, loaded, query, search, plan]);
 
   function update(next: Plan) {
     setPlan(next);
@@ -153,6 +166,8 @@ export function PlanForm() {
       <ScreenHeader title="어디를 들르나요?" sub="1 / 2단계 · 매장 이름으로 찾아 골라 주세요. 이 휴대폰에만 저장돼요." />
 
       <Stat caption="고른 매장" value={count} unit={`/ ${MAX_STORES}곳`} />
+
+      <DroppedNote names={dropped} />
 
       {/* 고른 매장은 위에 칩으로: 누르면 빠져요 */}
       {loaded && count > 0 && (
