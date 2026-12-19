@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Button,
+  BandStat,
   ButtonLink,
   Card,
+  FloorTitle,
   EmptyState,
   InfoDate,
   Loading,
@@ -16,6 +18,8 @@ import {
   type StepStatus,
 } from "@/components/ui";
 import { Toast, useToast } from "@/components/toast";
+import { StoreLogo } from "@/components/store-logo";
+import { FloorMap } from "@/components/floor-map";
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
@@ -81,7 +85,14 @@ function saveRoute(route: SavedRoute) {
   } catch {}
 }
 
-export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] }) {
+export function RouteView({
+  parkingOptions,
+  floorZones = {},
+}: {
+  parkingOptions: ParkingOption[];
+  /** 층 → 구역 이름 (한 바퀴 순서). 지금 층 지도에 써요. */
+  floorZones?: Record<string, string[]>;
+}) {
   const [plan, setPlan] = useState<Plan>(EMPTY_PLAN);
   const [loaded, setLoaded] = useState(false);
   const [parkingId, setParkingId] = useState<number | null>(null);
@@ -114,14 +125,17 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장값은 화면이 뜬 뒤에만 읽을 수 있어요.
     setPlan(p);
     // 새로고침해도 받은 순서와 진행 상황을 그대로 보여 줘요 (S5).
+    // 몰 데이터가 바뀌어 그 주차 구역이 없어졌으면, 예전 순서는 쓰지 않고 다시 받게 해요.
     const saved = loadSavedRoute(p);
-    if (saved) {
+    if (saved && parkingOptions.some((o) => o.id === saved.parkingId)) {
       setParkingId(saved.parkingId);
       setRoute({ status: "done", steps: saved.steps, updatedOn: saved.updatedOn });
       setMarks(saved.marks);
       setArrived(saved.arrived === true);
     }
     setLoaded(true);
+    // 화면이 처음 뜰 때 한 번만 읽어요. parkingOptions는 서버가 준 값이라 이 화면에서 바뀌지 않아요.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // S7. 마지막 칸에서 "차에 도착했어요": 완주 기록을 남기고 /done으로 가요.
@@ -264,7 +278,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
 
         {/* 층마다 주차 구역을 큰 타일로 (2026-12-18 시안 A, /drafts/start-a) */}
         {[...new Set(parkingOptions.map((o) => o.floor))].map((floor) => (
-          <Section key={floor} title={`${floor}층 주차장`}>
+          <Section key={floor} title={<FloorTitle floor={floor} label="주차장" />}>
             <div className="grid grid-cols-2 gap-4" role="radiogroup" aria-label={`${floor}층 주차 구역`}>
               {parkingOptions
                 .filter((o) => o.floor === floor)
@@ -282,13 +296,13 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
                         setRoute({ status: "idle" });
                       }}
                       data-parking-id={o.id}
-                      className={`grid gap-1 rounded-card p-6 text-left ${on ? "bg-primary" : "bg-surface"}`}
+                      className={`grid gap-1 rounded-card p-6 text-left ${on ? "bg-secondary" : "bg-surface"}`}
                     >
                       {/* 좁은 휴대폰(320px)에서는 배지가 글자째 깨지지 않고 아랫줄로 내려가요 */}
                       <span className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[28px] font-bold leading-none">{o.zone.replace("구역", "")}</span>
+                        <span className="text-[28px] font-extrabold leading-none">{o.zone.replace("구역", "")}</span>
                         {on && (
-                          <span className="whitespace-nowrap rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
+                          <span className="whitespace-nowrap rounded-badge border border-ink px-3 py-1 text-[14px] font-semibold">
                             <span aria-hidden>✓ </span>여기
                           </span>
                         )}
@@ -309,7 +323,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
             <span className="block text-[16px] font-semibold">고른 매장 {plan.stores.length}곳</span>
             <span className="block text-[14px] text-sub">{modeLabel}</span>
           </span>
-          <Link href="/plan" className="shrink-0 rounded-badge bg-white px-3 py-2 text-[14px] font-semibold">
+          <Link href="/plan" className="shrink-0 rounded-badge border border-line px-3 py-2 text-[14px] font-semibold">
             바꾸기
           </Link>
         </div>
@@ -360,18 +374,42 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
 
   return (
     <div className="grid gap-10" data-route-state="done">
-      <ScreenHeader title="들를 순서" sub={`${parkingLabel} · ${modeLabel}`} />
+      {/* 진행 숫자는 화면 위 띠 안에 두 칸 (스타일 B) */}
+      <ScreenHeader title="들를 순서" sub={`${parkingLabel} · ${modeLabel}`}>
+        <div className="grid grid-cols-2 gap-2">
+          <BandStat caption="지나온 칸" value={passed} unit={`/ ${nonCar}칸`} />
+          <BandStat caption="남은 매장" value={storesLeft} unit={`/ ${storeIdx.length}곳`} />
+        </div>
+      </ScreenHeader>
 
-      {/* 진행 숫자: 카드 한 장에 두 칸 */}
-      <div className="grid grid-cols-2 gap-4 rounded-card bg-surface p-6">
-        <Count caption="지나온 칸" value={passed} unit={`/ ${nonCar}칸`} />
-        <Count caption="남은 매장" value={storesLeft} unit={`/ ${storeIdx.length}곳`} />
-      </div>
+      {/* 지금 층 한 바퀴 지도: 지금 구역 + 이 층에서 아직 들를 매장 구역 */}
+      {floorZones[currentStep.floor]?.length > 0 && (
+        <Section title={`지금 층 지도 · ${currentStep.floor}`}>
+          <FloorMap
+            floor={currentStep.floor}
+            zones={floorZones[currentStep.floor]}
+            current={currentStep.zone}
+            marked={steps
+              .filter((s, i) => s.type === "store" && s.floor === currentStep.floor && !marks[i])
+              .map((s) => s.zone)}
+            caption="진한 칸이 지금 구역, 연한 칸이 들를 구역이에요."
+          />
+        </Section>
+      )}
 
       {/* 층별로 묶은 전체 순서 (D8 규칙 6: 한 층은 한 번에) */}
       {groups.map((g, gi) => (
-        <Section key={gi} title={`${g.floor} · ${gi === 0 ? "출발" : gi === groups.length - 1 ? "도착" : `매장 ${g.items.filter((i) => steps[i].type === "store").length}곳`}`}>
-          <ol className="grid gap-4">
+        <Section
+          key={gi}
+          title={
+            <FloorTitle
+              floor={g.floor}
+              done={g.items.every((i) => marks[i])}
+              label={gi === 0 ? "출발" : gi === groups.length - 1 ? "도착" : `매장 ${g.items.filter((i) => steps[i].type === "store").length}곳`}
+            />
+          }
+        >
+          <ol className="grid gap-2">
             {g.items.map((i) => {
               const s = steps[i];
               const m = marks[i] ?? null;
@@ -380,9 +418,11 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
                 <Row
                   key={i}
                   index={i + 1}
+                  lead={s.type === "store" ? <StoreLogo name={s.name} size={32} /> : undefined}
                   title={s.type === "car" ? "내 차" : stepTitle(s)}
                   sub={stepPlace(s)}
                   highlight={status === "current"}
+                  dim={status === "visited" || status === "skipped"}
                   end={<StatusBadge status={status} />}
                   data-step-type={s.type}
                   data-step-status={status}
@@ -400,14 +440,14 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
       </Button>
 
       {/* 아래 고정 막대: 지금 할 일 + 버튼. 스크롤해도 늘 엄지 아래에 있어요 */}
-      <div ref={barRef} data-action-bar className="sticky bottom-0 -mx-6 grid gap-4 bg-white px-6 pt-4 pb-6">
+      <div ref={barRef} data-action-bar className="sticky bottom-0 -mx-6 grid gap-4 bg-canvas px-6 pt-4 pb-6">
         <div>
           <p className="text-[14px] text-sub">{isCar ? "마지막 칸" : `지금 · ${current + 1}번째 칸`}</p>
-          <p className="text-[18px] font-bold">{isCar ? "내 차" : stepTitle(currentStep)}</p>
+          <p className="text-[18px] font-extrabold">{isCar ? "내 차" : stepTitle(currentStep)}</p>
           <p className="text-[14px] text-sub">{stepPlace(currentStep)}</p>
         </div>
         {isCar ? (
-          <Button onClick={arrive} disabled={arrived || arriving}>
+          <Button kind="dark" onClick={arrive} disabled={arrived || arriving}>
             {arrived ? "도착함" : arriving ? "기록 중…" : "차에 도착했어요"}
           </Button>
         ) : (
@@ -415,7 +455,7 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
             <Button kind="secondary" onClick={() => mark(current, "skipped")}>
               건너뛰기
             </Button>
-            <Button className="col-span-2" onClick={() => mark(current, "checked")}>
+            <Button kind="dark" className="col-span-2" onClick={() => mark(current, "checked")}>
               들렀어요
             </Button>
           </div>
@@ -427,18 +467,6 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
   );
 }
 
-/** 숫자 칸: 숫자만 크게(28) + 단위 14 */
-function Count({ caption, value, unit }: { caption: string; value: number; unit: string }) {
-  return (
-    <div>
-      <p className="text-[14px] text-sub">{caption}</p>
-      <p className="mt-1">
-        <span className="text-[28px] font-bold leading-none">{value}</span>
-        <span className="ml-1 text-[14px] text-sub">{unit}</span>
-      </p>
-    </div>
-  );
-}
 
 /** 이어진 같은 층 칸끼리 묶어요. 층 이동 칸은 떠나는 층에 들어가요. */
 function groupByFloor(steps: Step[]) {

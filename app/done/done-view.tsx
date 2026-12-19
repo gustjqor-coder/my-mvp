@@ -104,7 +104,7 @@ export function DoneView() {
     <div className="grid gap-10" data-done-state={answered ? "answered" : "before"}>
       {answered ? (
         <Card>
-          <p className="text-[18px] font-bold">고마워요!</p>
+          <p className="text-[18px] font-extrabold">고마워요!</p>
           <p className="text-[16px]">답이 잘 전달됐어요. 다음 쇼핑 때도 이쪽이요와 함께해요.</p>
         </Card>
       ) : qIndex < QUESTIONS.length ? (
@@ -113,7 +113,7 @@ export function DoneView() {
           <p className="text-[14px] text-sub" data-question-index={qIndex}>
             질문 {qIndex + 1} / {QUESTIONS.length}
           </p>
-          <p className="text-[18px] font-bold">{QUESTIONS[qIndex].label}</p>
+          <p className="text-[18px] font-extrabold">{QUESTIONS[qIndex].label}</p>
           <div className="grid gap-2">
             {[
               { value: true, label: "예" },
@@ -143,7 +143,7 @@ export function DoneView() {
                     type="button"
                     onClick={() => setQIndex(i)}
                     aria-label={`${q.label} 다시 답하기`}
-                    className="shrink-0 rounded-badge bg-white px-3 py-1 text-[14px] font-semibold"
+                    className="shrink-0 rounded-badge border border-line px-3 py-1 text-[14px] font-semibold"
                   >
                     {answers[q.key] ? "예" : "아니오"} · 바꾸기
                   </button>

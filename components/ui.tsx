@@ -7,37 +7,101 @@ export function Screen({ children }: { children: ReactNode }) {
   return <main className="mx-auto grid w-full max-w-md content-start gap-10 px-6 pt-10 pb-28">{children}</main>;
 }
 
-/** 화면 제목(24/700, 화면당 1개)과 보조 설명(14) */
-export function ScreenHeader({ title, sub }: { title: string; sub?: ReactNode }) {
+/**
+ * 화면 위 잉크색 띠 (스타일 B): 화면 제목(30/800, 화면당 1개)과 보조 설명(14).
+ * 화면의 맨 첫 부품으로 놓아요. 좌우·위 여백을 덮어 화면 끝까지 닿아요.
+ * eyebrow: 제목 위 작은 주색 글자 · children: 띠 안에 넣을 숫자 칸 등
+ */
+export function ScreenHeader({
+  title,
+  sub,
+  eyebrow,
+  children,
+}: {
+  title: string;
+  sub?: ReactNode;
+  eyebrow?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <header className="grid gap-2">
-      <h1 className="text-[24px] font-bold leading-tight">{title}</h1>
-      {sub && <p className="text-[14px] text-sub">{sub}</p>}
+    <header className="-mx-6 -mt-10 grid gap-3 bg-ink px-6 pt-10 pb-8 text-white sm:rounded-b-card">
+      {eyebrow && <p className="text-[12px] font-bold tracking-[0.08em] text-secondary">{eyebrow}</p>}
+      <h1 className="whitespace-pre-line text-[30px] font-extrabold leading-[1.15] tracking-[-0.03em]">{title}</h1>
+      {sub && <p className="text-[14px] leading-[1.5] text-white/70">{sub}</p>}
+      {children && <div className="mt-2">{children}</div>}
     </header>
   );
 }
 
-/** 구역: 작은 제목 + 항목 사이 16px */
+/** 띠 안의 숫자 칸: 반투명 칸에 숫자만 크게(28) + 단위 14 */
+export function BandStat({ caption, value, unit }: { caption: string; value: ReactNode; unit: string }) {
+  return (
+    <p className="rounded-card border border-white/20 px-4 py-3">
+      <span className="block text-[12px] text-white/70">{caption}</span>
+      <span className="text-[28px] font-extrabold leading-tight tabular-nums">{value}</span>
+      <span className="ml-1 text-[14px] text-white/70">{unit}</span>
+    </p>
+  );
+}
+
+/** 층 표지: 몰 안내판처럼 짙은 네모에 B2·1F. done이면 다 지나온 층(옅게) */
+export function Floor({ floor, done }: { floor: string; done?: boolean }) {
+  return (
+    <span
+      className={`flex h-10 min-w-10 shrink-0 items-center justify-center rounded-floor px-2 text-[14px] font-extrabold tracking-[-0.02em] ${
+        done ? "bg-surface text-sub" : "bg-ink text-white"
+      }`}
+    >
+      {floor}
+    </span>
+  );
+}
+
+/** 층 구역 제목: 층 표지 + 한 줄 설명 */
+export function FloorTitle({ floor, label, done }: { floor: string; label?: ReactNode; done?: boolean }) {
+  return (
+    <span className="flex items-center gap-3">
+      <Floor floor={floor} done={done} />
+      {label && <span className="text-[14px] font-bold text-ink">{label}</span>}
+    </span>
+  );
+}
+
+/** 구역: 작은 제목 + 항목 사이 8px */
 export function Section({ title, children }: { title?: ReactNode; children: ReactNode }) {
   return (
-    <section className="grid gap-4">
-      {title && <h2 className="text-[14px] font-semibold text-sub">{title}</h2>}
+    <section className="grid gap-2">
+      {title && <h2 className="pb-1 text-[14px] font-bold text-ink">{title}</h2>}
       {children}
     </section>
   );
 }
 
-/** 카드: 회색 면, 선 없음, 모서리 16, 안쪽 24 */
+/** 카드: 옅은 회색 바탕 위의 흰 면, 선 없음, 모서리 20, 안쪽 24 */
 export function Card({ className = "", ...props }: ComponentProps<"div">) {
   return <div className={`grid gap-4 rounded-card bg-surface p-6 ${className}`} {...props} />;
 }
 
-type ButtonKind = "primary" | "secondary";
+type ButtonKind = "primary" | "secondary" | "dark";
 
-/** primary: 주색(화면당 1개) · secondary: 옅은 바탕. 카드 안에 놓이면 onSurface로 흰 바탕 */
+/**
+ * 알약 모양 버튼, 높이 56.
+ * primary: 주색(화면당 1개) · dark: 잉크색(주색 칸 바로 아래의 주 행동, 예: 들렀어요)
+ * secondary: 흰 바탕. 흰 카드 안에 놓이면 onSurface로 테두리만(면 위에 면을 겹치지 않아요)
+ */
 function buttonClass(kind: ButtonKind, onSurface?: boolean) {
-  const bg = kind === "primary" ? "bg-primary" : onSurface ? "bg-white" : "bg-surface";
-  return `flex h-[52px] w-full items-center justify-center whitespace-nowrap rounded-button px-4 text-[16px] font-semibold text-ink ${bg} disabled:opacity-40`;
+  const look =
+    kind === "primary" ? "bg-primary text-ink font-bold" : kind === "dark" ? "bg-ink text-white font-bold" : onSurface ? "border border-line bg-transparent text-ink font-semibold" : "bg-surface text-ink font-semibold";
+  return `flex h-[56px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-button px-6 text-[16px] ${look} disabled:opacity-40`;
+}
+
+/** 주색 링크 버튼 오른쪽의 → 원 (다음 화면으로 간다는 표시) */
+function Arrow() {
+  return (
+    <span className="-mr-4 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-white" aria-hidden>
+      →
+    </span>
+  );
 }
 
 export function Button({
@@ -53,9 +117,23 @@ export function ButtonLink({
   kind = "primary",
   onSurface,
   className = "",
+  children,
   ...props
 }: ComponentProps<typeof Link> & { kind?: ButtonKind; onSurface?: boolean }) {
-  return <Link className={`${buttonClass(kind, onSurface)} ${className}`} {...props} />;
+  if (kind !== "primary") {
+    return (
+      <Link className={`${buttonClass(kind, onSurface)} ${className}`} {...props}>
+        {children}
+      </Link>
+    );
+  }
+  // 주색 링크: 글자는 왼쪽, → 원은 오른쪽
+  return (
+    <Link className={`${buttonClass(kind, onSurface)} justify-start ${className}`} {...props}>
+      {children}
+      <Arrow />
+    </Link>
+  );
 }
 
 /** 선택 칩: 고르면 주색 바탕 + ✓ */
@@ -69,8 +147,8 @@ export function Chip({
     <button
       type="button"
       aria-pressed={props.role ? undefined : selected}
-      className={`flex min-h-[52px] items-center justify-center gap-1 rounded-button px-3 py-3 text-center text-[16px] font-semibold text-ink disabled:opacity-40 ${
-        selected ? "bg-primary" : "bg-surface"
+      className={`flex min-h-[56px] items-center justify-center gap-1 rounded-button px-4 py-3 text-center text-[16px] font-semibold text-ink disabled:opacity-40 ${
+        selected ? "bg-secondary" : "bg-surface"
       } ${className}`}
       {...props}
     >
@@ -80,13 +158,13 @@ export function Chip({
   );
 }
 
-/** 숫자 카드: 숫자만 크게(28) + 단위 14 */
+/** 숫자 카드: 흰 카드에 숫자만 크게(28/800) + 단위 14 */
 export function Stat({ caption, value, unit }: { caption: string; value: ReactNode; unit: string }) {
   return (
     <div className="rounded-card bg-surface p-6">
       <p className="text-[14px] text-sub">{caption}</p>
       <p className="mt-1">
-        <span className="text-[28px] font-bold leading-none">{value}</span>
+        <span className="text-[28px] font-extrabold leading-none tabular-nums">{value}</span>
         <span className="ml-1 text-[14px] text-sub">{unit}</span>
       </p>
     </div>
@@ -96,43 +174,60 @@ export function Stat({ caption, value, unit }: { caption: string; value: ReactNo
 export type StepStatus = "current" | "visited" | "skipped" | "todo";
 
 const BADGE: Record<StepStatus, { icon: string; label: string; cls: string }> = {
-  current: { icon: "→", label: "지금", cls: "bg-white text-ink" },
-  visited: { icon: "✓", label: "들름", cls: "bg-badge text-ink" },
-  skipped: { icon: "–", label: "건너뜀", cls: "bg-white text-sub" },
-  todo: { icon: "·", label: "갈 곳", cls: "bg-white text-sub" },
+  current: { icon: "→", label: "지금", cls: "border-ink text-ink" },
+  visited: { icon: "✓", label: "들름", cls: "border-line text-ink" },
+  skipped: { icon: "–", label: "건너뜀", cls: "border-line text-sub" },
+  todo: { icon: "·", label: "갈 곳", cls: "border-line text-sub" },
 };
 
 /** 칸 상태 배지: 아이콘 + 글자 (색만으로 구분하지 않아요) */
 export function StatusBadge({ status }: { status: StepStatus }) {
   const b = BADGE[status];
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 rounded-badge px-3 py-1 text-[14px] font-semibold ${b.cls}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-badge border px-3 py-1 text-[12px] font-bold ${b.cls}`}>
       <span aria-hidden>{b.icon}</span>
       {b.label}
     </span>
   );
 }
 
-/** 표 한 줄: 번호 · 이름/위치 · 오른쪽 끝(배지나 작은 버튼). highlight면 주색 바탕 */
+/** 표 한 줄: 흰 카드. 번호 원 · 이름/위치 · 오른쪽 끝(배지나 작은 버튼). highlight면 주색 바탕, dim이면 지나온 칸(옅게) */
 export function Row({
   index,
   title,
   sub,
   end,
+  lead,
   highlight,
+  dim,
   ...props
 }: Omit<ComponentProps<"li">, "title"> & {
   index?: ReactNode;
+  /** 제목 앞 그림 (매장 로고 등) */
+  lead?: ReactNode;
   title: ReactNode;
   sub?: ReactNode;
   end?: ReactNode;
   highlight?: boolean;
+  dim?: boolean;
 }) {
   return (
-    <li className={`flex items-center gap-4 rounded-card px-6 py-4 ${highlight ? "bg-primary" : "bg-surface"}`} {...props}>
-      {index !== undefined && <span className={`w-5 shrink-0 text-[14px] ${highlight ? "text-ink" : "text-sub"}`}>{index}</span>}
+    <li
+      className={`flex items-center gap-3 rounded-card p-4 ${highlight ? "bg-primary" : "bg-surface"} ${dim ? "opacity-60" : ""}`}
+      {...props}
+    >
+      {index !== undefined && (
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold tabular-nums ${
+            highlight ? "border border-ink text-ink" : "border border-line text-ink"
+          }`}
+        >
+          {index}
+        </span>
+      )}
+      {lead}
       <span className="min-w-0 flex-1">
-        <span className={`block text-[16px] ${highlight ? "font-bold" : "font-semibold"}`}>{title}</span>
+        <span className={`block text-[16px] ${highlight ? "font-extrabold" : "font-bold"}`}>{title}</span>
         {sub && <span className={`block text-[14px] ${highlight ? "text-ink" : "text-sub"}`}>{sub}</span>}
       </span>
       {end}
@@ -145,7 +240,7 @@ export function SmallButton({ className = "", ...props }: ComponentProps<"button
   return (
     <button
       type="button"
-      className={`shrink-0 rounded-badge bg-white px-3 py-2 text-[14px] font-semibold text-ink disabled:opacity-40 ${className}`}
+      className={`shrink-0 rounded-badge border border-line px-4 py-2 text-[14px] font-semibold text-ink disabled:opacity-40 ${className}`}
       {...props}
     />
   );

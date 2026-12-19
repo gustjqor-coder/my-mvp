@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button, ButtonLink, Card, Chip, LoadError, Loading, Row, ScreenHeader, Section, SmallButton, Stat } from "@/components/ui";
+import { StoreLogo } from "@/components/store-logo";
 import {
   EMPTY_PLAN,
   MAX_STORES,
@@ -115,7 +116,7 @@ export function PlanForm() {
               selected={plan.mode === m}
               onClick={() => setMode(m)}
               data-mode={m}
-              className="!items-start !justify-start !px-6 !py-4 text-left"
+              className="!items-start !justify-start !rounded-card !px-6 !py-4 text-left"
             >
               <span className="grid gap-1">
                 <span>{MODE_LABEL[m]}</span>
@@ -188,6 +189,7 @@ export function PlanForm() {
                 return (
                   <Row
                     key={s.id}
+                    lead={<StoreLogo name={s.name} />}
                     title={s.name}
                     sub={`${s.floor} ${s.zone}`}
                     end={

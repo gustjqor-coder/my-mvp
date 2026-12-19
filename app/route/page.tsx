@@ -56,5 +56,11 @@ async function ParkingLoader() {
     .sort((a, b) => a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1])
     .map(({ id, label, floor, zone }) => ({ id, label, floor, zone }));
 
-  return <RouteView parkingOptions={options} />;
+  // 지금 층 지도용: 층 → 구역 이름 (한 바퀴 순서)
+  const floorZones: Record<string, string[]> = {};
+  for (const z of [...(zonesRes.data ?? [])].sort((a, b) => (a.order_no as number) - (b.order_no as number))) {
+    (floorZones[z.floor as string] ??= []).push(z.name as string);
+  }
+
+  return <RouteView parkingOptions={options} floorZones={floorZones} />;
 }

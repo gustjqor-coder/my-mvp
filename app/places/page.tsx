@@ -1,6 +1,10 @@
 import { Suspense } from "react";
-import { Card, EmptyState, InfoDate, LoadError, Loading, Screen, ScreenHeader, Section } from "@/components/ui";
+import { Card, EmptyState, FloorTitle, InfoDate, LoadError, Loading, Screen, ScreenHeader, Section } from "@/components/ui";
 import { RetryButton } from "@/components/retry";
+import { FloorMap } from "@/components/floor-map";
+import { StoreLogo } from "@/components/store-logo";
+import { Photo } from "@/components/photo";
+import corridor from "@/public/photos/coex-mall-corridor.jpg";
 import { KIND_LABEL, loadMall } from "@/lib/mall";
 
 // S2. 몰 장소 목록 (/places) — 몰 안내판처럼 "층 → 구역 카드" (2026-12-18 시안 B, /drafts/places-b)
@@ -10,6 +14,7 @@ export default function PlacesPage() {
   return (
     <Screen>
       <ScreenHeader title="몰 안내판" sub="층마다 구역별로 무엇이 있는지 봐요." />
+      <Photo src={corridor} alt="코엑스몰 지하 통로와 위쪽 길 안내 표지판" credit="스타필드 코엑스몰 통로 · 사진 Striker9498 (CC0)" ratio="16/9" priority />
       <Suspense fallback={<Loading />}>
         <Board />
       </Suspense>
@@ -34,8 +39,16 @@ async function Board() {
   return (
     <div data-state="list" className="grid gap-10">
       {mall.floors.map((f) => (
-        <Section key={f.floor} title={f.floor}>
-          <div className="grid gap-4">
+        <Section key={f.floor} title={<FloorTitle floor={f.floor} label={`구역 ${f.zones.filter((z) => z.places.length > 0).length}곳`} />}>
+          <Card>
+            <FloorMap
+              floor={f.floor}
+              zones={f.zones.map((z) => z.name)}
+              marked={f.zones.filter((z) => z.places.some((p) => p.kind === "store")).map((z) => z.name)}
+              caption="연한 칸에 매장이 있어요. 구역 나눔은 이 서비스가 정한 거예요."
+            />
+          </Card>
+          <div className="grid gap-2">
             {f.zones
               .filter((z) => z.places.length > 0)
               .map((z) => {
@@ -44,14 +57,23 @@ async function Board() {
                 return (
                   <Card key={z.id}>
                     <p>
-                      <span className="text-[28px] font-bold leading-none">{z.name.replace("구역", "")}</span>
+                      <span className="text-[28px] font-extrabold leading-none">{z.name.replace("구역", "")}</span>
                       <span className="ml-1 text-[14px] text-sub">구역 · {f.floor}</span>
                     </p>
-                    {stores.length > 0 && <p className="text-[16px] font-semibold">{stores.map((s) => s.name).join(" · ")}</p>}
+                    {stores.length > 0 && (
+                      <ul className="grid gap-2">
+                        {stores.map((s) => (
+                          <li key={s.id} className="flex items-center gap-2 text-[16px] font-semibold">
+                            <StoreLogo name={s.name} size={28} />
+                            {s.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {extras.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {extras.map((p) => (
-                          <span key={p.id} className="rounded-badge bg-white px-3 py-1 text-[14px] font-semibold">
+                          <span key={p.id} className="rounded-badge border border-line px-3 py-1 text-[14px] font-semibold">
                             {p.kind === "toilet" || p.kind === "parking" ? KIND_LABEL[p.kind] : p.name}
                           </span>
                         ))}
