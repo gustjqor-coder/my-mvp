@@ -31,3 +31,15 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
+
+/* 랜딩 목업: 누르는 자리 표시 (0.3초) */
+@keyframes mockup-tap {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
