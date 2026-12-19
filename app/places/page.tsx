@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Card, EmptyState, FloorTitle, InfoDate, LoadError, Loading, Screen, ScreenHeader, Section } from "@/components/ui";
 import { RetryButton } from "@/components/retry";
-import { FloorMap } from "@/components/floor-map";
+import { FloorPlan } from "@/components/floor-plan";
 import { StoreLogo } from "@/components/store-logo";
 import { Photo } from "@/components/photo";
 import corridor from "@/public/photos/coex-mall-corridor.jpg";
@@ -40,14 +40,20 @@ async function Board() {
     <div data-state="list" className="grid gap-10">
       {mall.floors.map((f) => (
         <Section key={f.floor} title={<FloorTitle floor={f.floor} label={`구역 ${f.zones.filter((z) => z.places.length > 0).length}곳`} />}>
-          <Card>
-            <FloorMap
-              floor={f.floor}
-              zones={f.zones.map((z) => z.name)}
-              marked={f.zones.filter((z) => z.places.some((p) => p.kind === "store")).map((z) => z.name)}
-              caption="연한 칸에 매장이 있어요. 구역 나눔은 이 서비스가 정한 거예요."
+          {f.zones.some((z) => z.places.some((p) => p.x !== null)) && (
+            <FloorPlan
+              points={f.zones.flatMap((z) =>
+                z.places.flatMap((p) => (p.x !== null && p.y !== null ? [{ x: p.x, y: p.y, kind: p.kind, name: p.name }] : [])),
+              )}
+              marked={f.zones.flatMap((z) => z.places.filter((p) => p.kind === "store").map((p) => p.name))}
+              label={`${f.floor} 간략 지도`}
+              caption={
+                f.zones.some((z) => z.places.some((p) => p.kind === "parking"))
+                  ? "점이 엘리베이터와 그 앞 주차 구역이에요. 주차장 위치는 가정이에요."
+                  : "연한 점이 매장, 회색 점이 엘리베이터·에스컬레이터·화장실이에요. 위쪽이 북쪽이에요."
+              }
             />
-          </Card>
+          )}
           <div className="grid gap-2">
             {f.zones
               .filter((z) => z.places.length > 0)

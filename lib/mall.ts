@@ -12,7 +12,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   parking: "주차 구역",
 };
 
-export type PlaceItem = { id: number; name: string; kind: Kind };
+export type PlaceItem = { id: number; name: string; kind: Kind; x: number | null; y: number | null };
 export type ZoneGroup = { id: number; name: string; places: PlaceItem[] };
 export type FloorGroup = { floor: string; zones: ZoneGroup[] };
 export type MallData = { floors: FloorGroup[]; latest: string | null; count: number };
@@ -22,7 +22,7 @@ export async function loadMall(): Promise<MallData | null> {
   const supabase = getSupabase();
   const [zonesRes, placesRes] = await Promise.all([
     supabase.from("zones").select("id, floor, floor_level, name, order_no, updated_on"),
-    supabase.from("places").select("id, name, kind, zone_id, updated_on"),
+    supabase.from("places").select("id, name, kind, zone_id, x, y, updated_on"),
   ]);
   if (zonesRes.error || placesRes.error) return null;
   const zones = [...(zonesRes.data ?? [])].sort(
@@ -38,7 +38,13 @@ export async function loadMall(): Promise<MallData | null> {
       name: z.name as string,
       places: places
         .filter((p) => p.zone_id === z.id)
-        .map((p) => ({ id: p.id as number, name: p.name as string, kind: p.kind as Kind }))
+        .map((p) => ({
+          id: p.id as number,
+          name: p.name as string,
+          kind: p.kind as Kind,
+          x: (p.x as number | null) ?? null,
+          y: (p.y as number | null) ?? null,
+        }))
         .sort((a, b) => a.name.localeCompare(b.name, "ko")),
     });
   }

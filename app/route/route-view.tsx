@@ -19,7 +19,7 @@ import {
 } from "@/components/ui";
 import { Toast, useToast } from "@/components/toast";
 import { StoreLogo } from "@/components/store-logo";
-import { FloorMap } from "@/components/floor-map";
+import { DirectionDial, FloorPlan, bearing, type PlanPoint } from "@/components/floor-plan";
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_PLAN, loadPlan, type Plan } from "@/lib/plan-storage";
 import { getDeviceId } from "@/lib/device";
@@ -87,11 +87,11 @@ function saveRoute(route: SavedRoute) {
 
 export function RouteView({
   parkingOptions,
-  floorZones = {},
+  floorPoints = {},
 }: {
   parkingOptions: ParkingOption[];
-  /** 층 → 구역 이름 (한 바퀴 순서). 지금 층 지도에 써요. */
-  floorZones?: Record<string, string[]>;
+  /** 층 → 위치(x, y)가 있는 장소들. 다음 갈 곳 지도에 써요. */
+  floorPoints?: Record<string, PlanPoint[]>;
 }) {
   const [plan, setPlan] = useState<Plan>(EMPTY_PLAN);
   const [loaded, setLoaded] = useState(false);
@@ -370,6 +370,10 @@ export function RouteView({
   const parkingLabel = parkingOptions.find((o) => o.id === parkingId)?.label ?? "";
 
   const isCar = currentStep.type === "car";
+  const parkingFloor = steps[steps.length - 1].floor;
+  // 지금 서 있는 곳 = 바로 앞 칸을 마친 자리 (첫 칸이면 내 차), 갈 곳 = 지금 칸의 자리
+  const target = locate(floorPoints, currentStep, "at");
+  const here = current === 0 ? locate(floorPoints, steps[steps.length - 1], "at") : locate(floorPoints, steps[current - 1], "after");
   const groups = groupByFloor(steps);
 
   return (
@@ -382,17 +386,18 @@ export function RouteView({
         </div>
       </ScreenHeader>
 
-      {/* 지금 층 한 바퀴 지도: 지금 구역 + 이 층에서 아직 들를 매장 구역 */}
-      {floorZones[currentStep.floor]?.length > 0 && (
-        <Section title={`지금 층 지도 · ${currentStep.floor}`}>
-          <FloorMap
-            floor={currentStep.floor}
-            zones={floorZones[currentStep.floor]}
-            current={currentStep.zone}
+      {/* 다음 갈 곳: 나의 찾기처럼 큰 화살표 + 간략 지도 (지도 위쪽 = 북쪽, 휴대폰 방향과 상관없어요) */}
+      {(floorPoints[currentStep.floor]?.length ?? 0) > 0 && (
+        <Section title={`다음 갈 곳 · ${currentStep.floor}`}>
+          <NextCard
+            step={currentStep}
+            from={here}
+            to={target}
+            points={floorPoints[currentStep.floor]}
             marked={steps
               .filter((s, i) => s.type === "store" && s.floor === currentStep.floor && !marks[i])
-              .map((s) => s.zone)}
-            caption="진한 칸이 지금 구역, 연한 칸이 들를 구역이에요."
+              .map((s) => (s.type === "store" ? s.name : ""))}
+            parkingGuess={currentStep.floor === parkingFloor}
           />
         </Section>
       )}
@@ -492,4 +497,66 @@ function stepTitle(s: Step): string {
 
 function stepPlace(s: Step): string {
   return `${s.floor} ${s.zone}`;
+}
+
+/** 칸의 자리를 지도 점에서 찾아요. "after"면 탈것을 타고 내린 층의 자리예요. */
+function locate(floorPoints: Record<string, PlanPoint[]>, s: Step, when: "at" | "after"): (PlanPoint & { floor: string }) | null {
+  const floor = when === "after" && s.type !== "store" && s.type !== "car" && s.toFloor ? s.toFloor : s.floor;
+  const pts = floorPoints[floor] ?? [];
+  const p =
+    s.type === "car"
+      ? pts.find((q) => q.kind === "parking" && `${q.name.replace("주차 ", "")}구역` === s.zone)
+      : pts.find((q) => q.kind === s.type && q.name === s.name);
+  return p ? { ...p, floor } : null;
+}
+
+function NextCard({
+  step,
+  from,
+  to,
+  points,
+  marked,
+  parkingGuess,
+}: {
+  step: Step;
+  from: (PlanPoint & { floor: string }) | null;
+  to: (PlanPoint & { floor: string }) | null;
+  points: PlanPoint[];
+  marked: string[];
+  parkingGuess: boolean;
+}) {
+  const sameFloor = from && to && from.floor === to.floor;
+  const dir = sameFloor && (from.x !== to.x || from.y !== to.y) ? bearing(from, to) : null;
+  const title = step.type === "car" ? "내 차" : stepTitle(step);
+  return (
+    <div className="grid gap-3" data-next-card>
+      <div className="flex items-center gap-4 rounded-card bg-surface p-4">
+        {dir ? (
+          <DirectionDial deg={dir.deg} />
+        ) : (
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-line text-[22px]" aria-hidden>
+            ●
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="block text-[18px] font-extrabold">{title}</span>
+          <span className="block text-[14px] text-sub">
+            {dir ? `${dir.word} · 지도 위쪽이 북쪽` : sameFloor ? "바로 여기예요" : "이 층에 내리면 지도에 보여요"}
+          </span>
+        </span>
+      </div>
+      <FloorPlan
+        points={points}
+        from={sameFloor ? from : null}
+        to={to}
+        marked={marked}
+        label={`${to?.floor ?? ""} 지도: ${title}${dir ? `, ${dir.word}` : ""}`}
+        caption={
+          parkingGuess
+            ? "진한 점이 지금 위치, 테두리 원이 갈 곳이에요. 주차장 위치는 가정이에요."
+            : "진한 점이 지금 위치, 테두리 원이 갈 곳이에요. 공식 층 지도 위치로 그렸어요."
+        }
+      />
+    </div>
+  );
 }

@@ -42,6 +42,9 @@ export function planRoute(input: {
   const zoneById = new Map(input.zones.map((z) => [z.id, z]));
   const zonesPerFloor = new Map<number, number>();
   for (const z of input.zones) zonesPerFloor.set(z.floor_level, (zonesPerFloor.get(z.floor_level) ?? 0) + 1);
+  // 층 사이 칸 수: floor_level 숫자 차이가 아니라 실제 있는 층 순서로 세요 (0층이 없어서 1F와 B1은 바로 위아래예요).
+  const levels = [...zonesPerFloor.keys()].sort((a, b) => a - b);
+  const floorsBetween = (a: number, b: number) => Math.abs(levels.indexOf(a) - levels.indexOf(b));
 
   const placeById = new Map(input.places.map((p) => [p.id, p]));
   const parking = placeById.get(input.parkingPlaceId);
@@ -79,7 +82,7 @@ export function planRoute(input: {
 
   function canUse(t: Transport, from: number, to: number): boolean {
     if (!t.stops.has(from) || !t.stops.has(to)) return false;
-    if (t.kind === "escalator") return input.mode === "escalator_ok" && Math.abs(from - to) === 1;
+    if (t.kind === "escalator") return input.mode === "escalator_ok" && floorsBetween(from, to) === 1;
     return true;
   }
 
@@ -88,7 +91,7 @@ export function planRoute(input: {
   function rideCost(t: Transport, from: Zone, to: Zone): number {
     return (
       walk(from, t.stops.get(from.floor_level)!) +
-      Math.abs(from.floor_level - to.floor_level) * FLOOR_COST +
+      floorsBetween(from.floor_level, to.floor_level) * FLOOR_COST +
       walk(t.stops.get(to.floor_level)!, to) +
       FLOOR_CHANGE_TIEBREAK
     );
