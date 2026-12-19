@@ -236,10 +236,31 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
 
   // 순서를 받기 전: 주차 구역 고르기 → "순서 받기"
   if (route.status !== "done") {
-    const state = route.status === "loading" ? "loading" : route.status === "error" ? "error" : parkingId === null ? "no-parking" : "ready";
+    const state =
+      parkingOptions.length === 0
+        ? "no-parking-data"
+        : route.status === "loading"
+          ? "loading"
+          : route.status === "error"
+            ? "error"
+            : parkingId === null
+              ? "no-parking"
+              : "ready";
     return (
       <div className="grid gap-10" data-route-state={state}>
         <ScreenHeader title="어디에 주차했나요?" sub="기둥이나 바닥에 적힌 구역 글자와 같은 칸을 눌러 주세요." />
+
+        {/* 주차 구역 데이터가 하나도 없을 때 (몰 정보를 아직 안 넣었거나 잘못 넣음) */}
+        {parkingOptions.length === 0 && (
+          <EmptyState
+            message="이 몰의 주차 구역 정보가 아직 없어요. 현장 안내판을 봐 주세요."
+            action={
+              <ButtonLink href="/places" kind="secondary" onSurface>
+                몰 안내판 보기
+              </ButtonLink>
+            }
+          />
+        )}
 
         {/* 층마다 주차 구역을 큰 타일로 (2026-12-18 시안 A, /drafts/start-a) */}
         {[...new Set(parkingOptions.map((o) => o.floor))].map((floor) => (
@@ -306,13 +327,18 @@ export function RouteView({ parkingOptions }: { parkingOptions: ParkingOption[] 
               )}
             </Card>
           )}
-          <Button
-            onClick={requestRoute}
-            disabled={parkingId === null || route.status === "loading" || (route.status === "error" && route.fix === "plan")}
-          >
-            {route.status === "loading" ? "계산 중…" : "순서 받기"}
-          </Button>
-          {parkingId === null && <p className="text-[14px] text-sub">주차 구역을 먼저 골라 주세요.</p>}
+          {/* 주차 구역 데이터가 없으면 누를 수 없는 버튼은 숨겨요 (위 빈 상태 카드가 다음 행동) */}
+          {parkingOptions.length > 0 && (
+            <>
+              <Button
+                onClick={requestRoute}
+                disabled={parkingId === null || route.status === "loading" || (route.status === "error" && route.fix === "plan")}
+              >
+                {route.status === "loading" ? "계산 중…" : "순서 받기"}
+              </Button>
+              {parkingId === null && <p className="text-[14px] text-sub">주차 구역을 먼저 골라 주세요.</p>}
+            </>
+          )}
         </div>
         <Toast toast={toast} />
       </div>
